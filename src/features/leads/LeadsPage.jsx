@@ -11,6 +11,7 @@ import { CreateLeadModal } from './CreateLeadModal';
 import { AssignLeadModal } from './AssignLeadModal';
 import { FirstContactModal } from './FirstContactModal';
 import { LeadDrawer } from './LeadDrawer';
+import { ContactMergeModal } from '../contacts/ContactMergeModal';
 import {
   Plus,
   Search,
@@ -92,6 +93,7 @@ export const LeadsPage = () => {
   // Assignment & First-contact modals (Phase 2)
   const [leadToAssign, setLeadToAssign] = useState(null);
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const [isContactMergeOpen, setIsContactMergeOpen] = useState(false);
   const [leadForContact, setLeadForContact] = useState(null);
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
 
@@ -645,6 +647,7 @@ export const LeadsPage = () => {
             <span>Добавить лида</span>
           </button>
           {canAssign && <button onClick={() => setIsIntakeOpen(true)} className="rounded-xl border border-blue-200 bg-white px-4 py-2.5 font-semibold text-blue-700 shadow-sm">Импорт / Google Форма</button>}
+          {canAssign && <button onClick={() => setIsContactMergeOpen(true)} className="rounded-xl border border-indigo-200 bg-white px-4 py-2.5 font-semibold text-indigo-700 shadow-sm">Дубли контактов</button>}
         </div>
       </div>
 
@@ -1065,6 +1068,14 @@ export const LeadsPage = () => {
         lead={leadToAssign}
         onAssigned={handleLeadAssigned}
       />
+
+      {canAssign && (
+        <ContactMergeModal
+          isOpen={isContactMergeOpen}
+          onClose={() => setIsContactMergeOpen(false)}
+          onMerged={fetchLeads}
+        />
+      )}
 
       <FirstContactModal
         isOpen={isContactModalOpen}

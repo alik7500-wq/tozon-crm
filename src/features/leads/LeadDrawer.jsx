@@ -7,6 +7,7 @@ import { SmsHistoryTable } from '../../components/sms/SmsHistoryTable';
 import { useAuth } from '../auth/AuthContext';
 import { AssignLeadModal } from './AssignLeadModal';
 import { FirstContactModal } from './FirstContactModal';
+import { ContactMergeModal } from '../contacts/ContactMergeModal';
 import { ApartmentDetailModal } from '../apartments/ApartmentDetailModal';
 import { CommercialOfferModal } from '../apartments/components/CommercialOfferModal';
 import { ReserveApartmentModal } from '../apartments/ReserveApartmentModal';
@@ -52,6 +53,7 @@ export const LeadDrawer = ({ isOpen, onClose, leadId, onLeadUpdated, onEditLead 
   const [toastMessage, setToastMessage] = useState('');
   const [isSmsModalOpen, setIsSmsModalOpen] = useState(false);
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const [isContactMergeOpen, setIsContactMergeOpen] = useState(false);
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
   const [smsRefreshTrigger, setSmsRefreshTrigger] = useState(0);
   const [smsCount, setSmsCount] = useState(0);
@@ -365,6 +367,15 @@ export const LeadDrawer = ({ isOpen, onClose, leadId, onLeadUpdated, onEditLead 
                   >
                     <UserCheck className="h-3.5 w-3.5 text-purple-600" />
                     <span>{!lead.responsible_user_id ? 'Назначить' : 'Сменить'}</span>
+                  </button>
+                )}
+                {canAssign && lead.contact_id && (
+                  <button
+                    type="button"
+                    onClick={() => setIsContactMergeOpen(true)}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50 font-bold text-indigo-700 hover:bg-indigo-100 transition cursor-pointer"
+                  >
+                    Дубли контакта
                   </button>
                 )}
               </div>
@@ -1167,6 +1178,18 @@ export const LeadDrawer = ({ isOpen, onClose, leadId, onLeadUpdated, onEditLead 
             onAssigned={() => {
               fetchLeadDetails();
               showToast('✓ Менеджер успешно назначен');
+              if (onLeadUpdated) onLeadUpdated();
+            }}
+          />
+        )}
+        {lead?.contact_id && canAssign && (
+          <ContactMergeModal
+            isOpen={isContactMergeOpen}
+            onClose={() => setIsContactMergeOpen(false)}
+            initialContactId={lead.contact_id}
+            onMerged={() => {
+              fetchLeadDetails();
+              showToast('✓ Контакты объединены');
               if (onLeadUpdated) onLeadUpdated();
             }}
           />
