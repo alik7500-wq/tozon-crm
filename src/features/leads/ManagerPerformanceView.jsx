@@ -89,6 +89,7 @@ export const ManagerPerformanceView = ({ projects = [] }) => {
     total: 0,
     items: [],
     snapshotAtFormatted: '',
+    snapshotChanged: false,
     isLoading: false,
     error: ''
   });
@@ -108,9 +109,11 @@ export const ManagerPerformanceView = ({ projects = [] }) => {
   };
 
   const openDrilldown = async (metric, title) => {
-    setDrilldown({ isOpen: true, metric, title, total: 0, items: [], snapshotAtFormatted: '', isLoading: true, error: '' });
+    setDrilldown({ isOpen: true, metric, title, total: 0, items: [], snapshotAtFormatted: '', snapshotChanged: false, isLoading: true, error: '' });
     try {
-      const res = await api.get('/leads/performance/drilldown', { params: buildFilterParams({ metric }) });
+      const res = await api.get('/leads/performance/drilldown', {
+        params: buildFilterParams({ metric, expectedSnapshotHash: data?.snapshotHash || '' })
+      });
       const payload = res.data?.data || res.data || {};
       setDrilldown({
         isOpen: true,
@@ -119,6 +122,7 @@ export const ManagerPerformanceView = ({ projects = [] }) => {
         total: payload.total ?? 0,
         items: payload.items || [],
         snapshotAtFormatted: payload.snapshotAtFormatted || '',
+        snapshotChanged: Boolean(payload.snapshotChanged),
         isLoading: false,
         error: ''
       });
@@ -352,7 +356,9 @@ export const ManagerPerformanceView = ({ projects = [] }) => {
         ))}
         {activeMode === 'cohort' && summary.cohortFunnel && (
           <span className="ml-auto text-xs text-slate-600 px-2">
-            Когорта ({summary.cohortFunnel.totalCohort}): В работе {summary.cohortFunnel.inProgressCount} ({summary.cohortFunnel.inProgressPct ?? '—'}%) → Переговоры {summary.cohortFunnel.negotiationCount} ({summary.cohortFunnel.negotiationPct ?? '—'}%) → SIGNED {summary.cohortFunnel.signedCount} ({summary.cohortFunnel.signedPct ?? '—'}%)
+            Когорта ({summary.cohortFunnel.totalCohort}): {summary.cohortFunnel.stages
+              ? summary.cohortFunnel.stages.map((st) => `${st.label}: ${st.count} (${st.pct ?? '—'}%)`).join(' · ')
+              : `SIGNED ${summary.cohortFunnel.signedCount} (${summary.cohortFunnel.signedPct ?? '—'}%)`}
           </span>
         )}
         {activeMode === 'plan_fact' && (
@@ -702,7 +708,14 @@ export const ManagerPerformanceView = ({ projects = [] }) => {
               <div>
                 <h3 className="text-base font-bold text-slate-900">{drilldown.title} ({drilldown.total})</h3>
                 {drilldown.snapshotAtFormatted && (
-                  <p className="text-[11px] text-slate-500">Срез: {drilldown.snapshotAtFormatted}</p>
+                  <p className="text-[11px] text-slate-500">
+                    Срез: {drilldown.snapshotAtFormatted}
+                    {drilldown.snapshotChanged && (
+                      <span className="ml-2 text-amber-700 font-semibold">
+                        (данные изменились с момента загрузки сводки — пересчитано)
+                      </span>
+                    )}
+                  </p>
                 )}
               </div>
               <button
