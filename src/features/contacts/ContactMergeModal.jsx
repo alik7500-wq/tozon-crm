@@ -97,6 +97,7 @@ export const ContactMergeModal = ({ isOpen, onClose, initialContactId = null, on
         source_contact_id: preview.source_contact.id,
         expected_primary_version: preview.expected_primary_version,
         expected_source_version: preview.expected_source_version,
+        expected_preview_hash: preview.preview_hash || null,
         idempotency_key: key,
         confirm: true
       });
