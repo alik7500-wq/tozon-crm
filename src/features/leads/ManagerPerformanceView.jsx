@@ -19,7 +19,9 @@ import {
   BarChart3,
   Percent,
   RefreshCw,
-  ShieldAlert
+  ShieldAlert,
+  Download,
+  X
 } from 'lucide-react';
 
 export const ManagerPerformanceView = ({ projects = [] }) => {
@@ -78,6 +80,79 @@ export const ManagerPerformanceView = ({ projects = [] }) => {
 
   const [sortKey, setSortKey] = useState('salesVolume');
   const [sortOrder, setSortOrder] = useState('desc');
+  const [activeMode, setActiveMode] = useState('events'); // 'state' | 'events' | 'cohort' | 'plan_fact'
+  const [isExporting, setIsExporting] = useState(false);
+  const [drilldown, setDrilldown] = useState({
+    isOpen: false,
+    metric: 'signedDeals',
+    title: '',
+    total: 0,
+    items: [],
+    snapshotAtFormatted: '',
+    isLoading: false,
+    error: ''
+  });
+
+  const buildFilterParams = (extra = {}) => {
+    const params = {
+      period,
+      managerId: selectedManagerId,
+      projectId: selectedProjectId,
+      ...extra
+    };
+    if (period === 'custom' && startDate && endDate) {
+      params.startDate = startDate;
+      params.endDate = endDate;
+    }
+    return params;
+  };
+
+  const openDrilldown = async (metric, title) => {
+    setDrilldown({ isOpen: true, metric, title, total: 0, items: [], snapshotAtFormatted: '', isLoading: true, error: '' });
+    try {
+      const res = await api.get('/leads/performance/drilldown', { params: buildFilterParams({ metric }) });
+      const payload = res.data?.data || res.data || {};
+      setDrilldown({
+        isOpen: true,
+        metric,
+        title,
+        total: payload.total ?? 0,
+        items: payload.items || [],
+        snapshotAtFormatted: payload.snapshotAtFormatted || '',
+        isLoading: false,
+        error: ''
+      });
+    } catch (err) {
+      setDrilldown((prev) => ({
+        ...prev,
+        isLoading: false,
+        error: err.response?.data?.message || 'Не удалось загрузить детализацию'
+      }));
+    }
+  };
+
+  const handleExportExcel = async () => {
+    setIsExporting(true);
+    try {
+      const res = await api.get('/leads/performance/export.xlsx', {
+        params: buildFilterParams({ metric: drilldown.isOpen ? drilldown.metric : 'signedDeals' }),
+        responseType: 'blob'
+      });
+      const blob = new Blob([res.data], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `tozon_manager_performance_${period}.xlsx`;
+      a.click();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Excel export failed:', err);
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const handleSort = (key) => {
     if (sortKey === key) {
@@ -227,15 +302,64 @@ export const ManagerPerformanceView = ({ projects = [] }) => {
           </div>
         </div>
 
-        {/* Refresh Button */}
-        <button
-          onClick={fetchPerformance}
-          disabled={isLoading}
-          className="flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-xl transition cursor-pointer"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-          <span>Обновить</span>
-        </button>
+        {/* Refresh & Export Buttons */}
+        <div className="flex items-center gap-2">
+          {data?.snapshotAtFormatted && (
+            <span className="text-[11px] text-slate-500 hidden xl:inline">
+              Срез: {data.snapshotAtFormatted}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            disabled={isExporting}
+            className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-xl transition cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>{isExporting ? 'Экспорт...' : 'Экспорт Excel'}</span>
+          </button>
+          <button
+            onClick={fetchPerformance}
+            disabled={isLoading}
+            className="flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-xl transition cursor-pointer"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+            <span>Обновить</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 4 Required Analytics Modes Switcher (F-16) */}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-white border border-slate-200 p-2 shadow-2xs">
+        {[
+          { key: 'state', label: 'Состояние воронки' },
+          { key: 'events', label: 'События за период' },
+          { key: 'cohort', label: 'Когортная конверсия' },
+          { key: 'plan_fact', label: 'План-факт' }
+        ].map((m) => (
+          <button
+            key={m.key}
+            type="button"
+            onClick={() => setActiveMode(m.key)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+              activeMode === m.key
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            {m.label}
+          </button>
+        ))}
+        {activeMode === 'cohort' && summary.cohortFunnel && (
+          <span className="ml-auto text-xs text-slate-600 px-2">
+            Когорта ({summary.cohortFunnel.totalCohort}): В работе {summary.cohortFunnel.inProgressCount} ({summary.cohortFunnel.inProgressPct ?? '—'}%) → Переговоры {summary.cohortFunnel.negotiationCount} ({summary.cohortFunnel.negotiationPct ?? '—'}%) → SIGNED {summary.cohortFunnel.signedCount} ({summary.cohortFunnel.signedPct ?? '—'}%)
+          </span>
+        )}
+        {activeMode === 'plan_fact' && (
+          <span className="ml-auto text-xs text-slate-600 px-2">
+            План: {summary.planVolume !== null && summary.planVolume !== undefined ? formatMoney(summary.planVolume) : 'Не задан'} · Факт: {formatMoney(summary.salesVolume)} · Выполнение: {summary.planAchievementLabel || 'Не задан'}
+          </span>
+        )}
       </div>
 
       {/* Error state */}
@@ -278,7 +402,7 @@ export const ManagerPerformanceView = ({ projects = [] }) => {
 
         {/* KPI 3: Подписанные действующие договоры */}
         <div
-          onClick={() => navigate(data?.summaryDrilldown?.signedDeals || '/deals?status=SIGNED')}
+          onClick={() => openDrilldown('signedDeals', 'Действующие договоры (SIGNED)')}
           className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50/50 to-white p-4 shadow-2xs hover:shadow-md hover:border-emerald-300 transition cursor-pointer group"
         >
           <div className="flex items-center justify-between">
@@ -319,16 +443,23 @@ export const ManagerPerformanceView = ({ projects = [] }) => {
           </div>
         </div>
 
-        {/* KPI 6: Среднее время первого действия в CRM */}
+        {/* KPI 6: Время первого ответа (Медиана / P90 / P95) */}
         <div className="rounded-2xl border border-amber-200 bg-white p-4 shadow-2xs">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-amber-700 uppercase tracking-wider">Реакция в CRM (TTFA)</span>
+            <span className="text-[11px] font-bold text-amber-700 uppercase tracking-wider">Первый ответ (Медиана / P90 / P95)</span>
             <Clock className="h-4 w-4 text-amber-500" />
           </div>
-          <div className="text-xl font-black text-amber-950 mt-2">
-            {summary.avgFirstActionLabel || 'Нет зафиксированных действий'}
+          <div className="text-lg font-black text-amber-950 mt-2">
+            {summary.firstResponseMedianMinutes !== null && summary.firstResponseMedianMinutes !== undefined
+              ? `${summary.firstResponseMedianMinutes} / ${summary.firstResponseP90Minutes} / ${summary.firstResponseP95Minutes} раб. мин`
+              : (summary.avgFirstActionLabel || 'Нет ответов')}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">В рабочих часах 08:00–20:00 Asia/Dushanbe</div>
+          <div className="text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-2">
+            <span>Без ответа: {summary.noResponseCount ?? 0}</span>
+            {summary.hasLimitedHistoricalBase && summary.historicalBaseNote && (
+              <span className="text-amber-700 font-semibold">{summary.historicalBaseNote}</span>
+            )}
+          </div>
         </div>
 
         {/* KPI 7: Дисциплина выполнения задач */}
@@ -562,6 +693,50 @@ export const ManagerPerformanceView = ({ projects = [] }) => {
           )}
         </div>
       </div>
+
+      {/* Drilldown Modal */}
+      {drilldown.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-3xl rounded-2xl bg-white border border-slate-200 shadow-2xl max-h-[85vh] flex flex-col">
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">{drilldown.title} ({drilldown.total})</h3>
+                {drilldown.snapshotAtFormatted && (
+                  <p className="text-[11px] text-slate-500">Срез: {drilldown.snapshotAtFormatted}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                aria-label="Закрыть детализацию"
+                onClick={() => setDrilldown((prev) => ({ ...prev, isOpen: false }))}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="overflow-y-auto p-5">
+              {drilldown.isLoading && <p className="text-sm text-slate-500">Загрузка записей...</p>}
+              {drilldown.error && <p className="text-sm text-rose-600">{drilldown.error}</p>}
+              {!drilldown.isLoading && !drilldown.error && drilldown.items.length === 0 && (
+                <p className="text-sm text-slate-500">Записи не найдены.</p>
+              )}
+              {!drilldown.isLoading && drilldown.items.length > 0 && (
+                <div className="divide-y divide-slate-100">
+                  {drilldown.items.map((item) => (
+                    <div key={`${item.recordType}-${item.id}`} className="py-2.5 flex items-center justify-between text-xs">
+                      <div>
+                        <span className="font-bold text-slate-900">#{item.id} · {item.full_name || item.title || 'Запись'}</span>
+                        <span className="ml-2 text-slate-500">{item.contract_number || item.phone || item.due_date || ''}</span>
+                      </div>
+                      <span className="font-semibold text-slate-700">{item.stage || item.status}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
