@@ -33,9 +33,9 @@ export const CrmRulesPanel = () => {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  const loadData = async () => {
+  const loadData = async ({ preserveError = false } = {}) => {
     setIsLoading(true);
-    setError('');
+    if (!preserveError) setError('');
     try {
       const [rulesRes, projRes] = await Promise.all([
         api.get('/automation/crm-rules'),
@@ -112,6 +112,9 @@ export const CrmRulesPanel = () => {
       await loadData();
     } catch (err) {
       setError(err.response?.data?.message || 'Ошибка сохранения правила');
+      if (err.response?.status === 409) {
+        await loadData({ preserveError: true });
+      }
     } finally {
       setIsSaving(false);
     }
@@ -140,6 +143,9 @@ export const CrmRulesPanel = () => {
       await loadData();
     } catch (err) {
       setError(err.response?.data?.message || 'Ошибка переключения статуса правила');
+      if (err.response?.status === 409) {
+        await loadData({ preserveError: true });
+      }
     }
   };
 
@@ -308,13 +314,24 @@ export const CrmRulesPanel = () => {
 
       {/* Preview Result */}
       {previewResult && (
-        <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 space-y-1 text-xs text-sky-950">
+        <div className={`rounded-2xl border p-4 space-y-1.5 text-xs ${previewResult.truncated ? 'border-amber-300 bg-amber-50 text-amber-950' : 'border-sky-200 bg-sky-50 text-sky-950'}`}>
           <p className="font-bold">
             Предпросмотр «{previewResult.ruleName}» (v{previewResult.version}) — без побочных эффектов ({previewResult.sideEffects})
           </p>
-          <p>
-            Оценка текущих лидов и моделируемого события ({previewResult.previewScope}): проверено {previewResult.totalEvaluated}, сработает на <strong>{previewResult.estimatedAffectedCount}</strong>, пропущено {previewResult.wouldSkipCount}.
-          </p>
+          {previewResult.truncated ? (
+            <p className="font-semibold text-amber-900">
+              {previewResult.warning || `Режим выборки (SAMPLE): проверено ${previewResult.evaluated ?? previewResult.totalEvaluated} из ${previewResult.total} лидов. Совпадений в выборке: ${previewResult.matchedInSample ?? 0} (это не полный итог).`}
+            </p>
+          ) : (
+            <p>
+              Оценка текущих лидов и моделируемого события ({previewResult.previewScope}): проверено {previewResult.evaluated ?? previewResult.totalEvaluated}{typeof previewResult.total === 'number' ? ` из ${previewResult.total}` : ''}, сработает на <strong>{previewResult.estimatedAffectedCount ?? previewResult.matchedInSample ?? 0}</strong>, пропущено {previewResult.wouldSkipCount}.
+            </p>
+          )}
+          {previewResult.skipReasons && Object.keys(previewResult.skipReasons).length > 0 && (
+            <p className="text-[11px] opacity-80">
+              Причины пропуска: {Object.entries(previewResult.skipReasons).map(([k, v]) => `${k}: ${v}`).join(', ')}
+            </p>
+          )}
           {previewResult.missingEventFields?.length > 0 && (
             <p className="text-amber-800 font-semibold">
               Недостающие данные события (не подменяются догадками): {previewResult.missingEventFields.join(', ')}

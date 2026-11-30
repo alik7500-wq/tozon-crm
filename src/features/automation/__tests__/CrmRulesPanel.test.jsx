@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { CrmRulesPanel } from '../CrmRulesPanel';
 import { api } from '../../../api/client';
 
@@ -16,6 +16,7 @@ vi.mock('../../../api/client', () => ({
 
 describe('GAP-03: CrmRulesPanel', () => {
   beforeEach(() => {
+    cleanup();
     vi.clearAllMocks();
   });
 
@@ -112,9 +113,68 @@ describe('GAP-03: CrmRulesPanel', () => {
     await screen.findByText(/сохранено выключенным/i);
     expect(api.post).toHaveBeenCalledWith('/automation/crm-rules', expect.objectContaining({ name: 'Новое правило' }));
 
-    // 4. Toggle conflict 409 displays error
+    // 4. Toggle conflict 409 displays error and reloads latest rules
+    const getsBefore409 = api.get.mock.calls.length;
     const toggleBtns = screen.getAllByRole('button', { name: 'Включить' });
     fireEvent.click(toggleBtns[toggleBtns.length - 1]);
     await screen.findByText('Правило было изменено; обновите данные');
+    await waitFor(() => {
+      expect(api.get.mock.calls.length).toBeGreaterThan(getsBefore409);
+    });
+  });
+
+  it('shows explicit SAMPLE warning when preview is truncated', async () => {
+    api.get.mockImplementation(async (url) => {
+      if (url === '/automation/crm-rules') {
+        return {
+          data: {
+            data: {
+              rules: [
+                {
+                  id: 5,
+                  name: 'Массовое правило',
+                  project_id: 10,
+                  event_type: 'LEAD_CREATED',
+                  action_type: 'CREATE_TASK',
+                  conditions_json: {},
+                  action_params_json: { sla_minutes: 30 },
+                  is_enabled: false,
+                  version: 1
+                }
+              ],
+              executions: []
+            }
+          }
+        };
+      }
+      if (url === '/projects') return { data: { data: [] } };
+      throw new Error(`Unexpected GET ${url}`);
+    });
+    api.post.mockResolvedValueOnce({
+      data: {
+        data: {
+          ruleId: 5,
+          version: 1,
+          dryRun: true,
+          sideEffects: 'NONE',
+          mode: 'SAMPLE',
+          total: 250,
+          evaluated: 200,
+          truncated: true,
+          matchedInSample: 40,
+          estimatedAffectedCount: null,
+          wouldSkipCount: 160,
+          skipReasons: { NO_RESPONSIBLE_USER: 160 },
+          missingEventFields: [],
+          warning: 'Режим выборки (SAMPLE): проверено 200 из 250 лидов. Совпадения в выборке (40) не являются полным итогом.'
+        }
+      }
+    });
+
+    render(<CrmRulesPanel />);
+    await screen.findByText('#5 · Массовое правило');
+    fireEvent.click(screen.getByRole('button', { name: /Предпросмотр/i }));
+    await screen.findByText(/Режим выборки \(SAMPLE\): проверено 200 из 250 лидов/i);
+    expect(screen.getByText(/NO_RESPONSIBLE_USER: 160/)).toBeTruthy();
   });
 });
