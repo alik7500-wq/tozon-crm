@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../api/client';
+import { CrmRulesPanel } from './CrmRulesPanel';
 import {
   Zap,
   Send,
@@ -38,8 +39,8 @@ const ConnectionActions = ({ links, onSettings, onCopy, copied }) => (
   </div>
 );
 
-export const AutomationPage = () => {
-  const [activeTab, setActiveTab] = useState('CHANNELS'); // 'CHANNELS', 'RULES', 'TEMPLATES', 'LOGS', 'WEBHOOKS'
+export const AutomationPage = ({ initialTab = 'CHANNELS' }) => {
+  const [activeTab, setActiveTab] = useState(initialTab); // 'CHANNELS', 'CRM_RULES', 'RULES', 'TEMPLATES', 'LOGS', 'WEBHOOKS'
   const [settings, setSettings] = useState(null);
   const [rules, setRules] = useState([]);
   const [logs, setLogs] = useState([]);
@@ -211,6 +212,7 @@ export const AutomationPage = () => {
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
         {[
           { id: 'CHANNELS', label: 'Каналы связи (Telegram / WhatsApp / SMS)', icon: Send },
+          { id: 'CRM_RULES', label: 'Правила CRM (F-19)', icon: ShieldCheck },
           { id: 'WEBHOOKS', label: 'Интеграция с сайтом и соцсетями (Webhook)', icon: Globe },
           { id: 'RULES', label: 'Сценарии и Авто-правила', icon: Zap },
           { id: 'TEMPLATES', label: 'Шаблоны сообщений', icon: FileCode },
@@ -461,6 +463,8 @@ export const AutomationPage = () => {
           </div>
         </div>
       )}
+
+      {activeTab === 'CRM_RULES' && <CrmRulesPanel />}
 
       {/* Tab 2: Automation Rules */}
       {activeTab === 'RULES' && (

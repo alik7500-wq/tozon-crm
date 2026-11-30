@@ -121,6 +121,14 @@ function App() {
                       </PermissionGuard>
                     }
                   />
+                  <Route
+                    path="/crm-rules"
+                    element={
+                      <PermissionGuard requiredPermission="automation.manage">
+                        <AutomationPage initialTab="CRM_RULES" />
+                      </PermissionGuard>
+                    }
+                  />
                   <Route path="/activity" element={<ActivityPage />} />
                   <Route path="/notifications" element={<NotificationsPage />} />
                   <Route
