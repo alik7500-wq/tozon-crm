@@ -11,6 +11,7 @@ import { ContactMergeModal } from '../contacts/ContactMergeModal';
 import { ApartmentDetailModal } from '../apartments/ApartmentDetailModal';
 import { CommercialOfferModal } from '../apartments/components/CommercialOfferModal';
 import { ReserveApartmentModal } from '../apartments/ReserveApartmentModal';
+import { CallAiTab } from './components/CallAiTab';
 import {
   X,
   User,
@@ -57,9 +58,6 @@ export const LeadDrawer = ({ isOpen, onClose, leadId, onLeadUpdated, onEditLead 
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
   const [smsRefreshTrigger, setSmsRefreshTrigger] = useState(0);
   const [smsCount, setSmsCount] = useState(0);
-  const [aiAnalyses, setAiAnalyses] = useState([]);
-  const [aiConfigured, setAiConfigured] = useState(false);
-  const [aiLoading, setAiLoading] = useState(false);
 
   // Unit interests states & modals
   const [selectedDetailUnitId, setSelectedDetailUnitId] = useState(null);
@@ -103,25 +101,9 @@ export const LeadDrawer = ({ isOpen, onClose, leadId, onLeadUpdated, onEditLead 
     }
   };
 
-  const fetchAiAnalyses = async () => {
-    if (!leadId) return;
-    setAiLoading(true);
-    try {
-      const res = await api.get(`/calls/leads/${leadId}/ai-analyses`);
-      setAiConfigured(Boolean(res.data?.aiConfigured));
-      setAiAnalyses(res.data?.analyses || []);
-    } catch {
-      setAiConfigured(false);
-      setAiAnalyses([]);
-    } finally {
-      setAiLoading(false);
-    }
-  };
-
   useEffect(() => {
     if (isOpen && leadId) {
       fetchLeadDetails();
-      fetchAiAnalyses();
       setToastMessage('');
     }
   }, [isOpen, leadId]);
@@ -561,56 +543,14 @@ export const LeadDrawer = ({ isOpen, onClose, leadId, onLeadUpdated, onEditLead 
             {/* Tab Body */}
             <div className="p-6 space-y-6 flex-1">
               {activeTab === 'ai' && (
-                <div className="space-y-4">
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700">
-                    <div className="font-bold text-slate-900 mb-1">Анализ звонков ИИ (F-20)</div>
-                    <div>
-                      Статус провайдера: <strong>{aiConfigured ? 'Настроен' : 'Не настроено'}</strong>
-                    </div>
-                  </div>
-                  {aiLoading ? (
-                    <div className="text-xs text-slate-500">Загрузка анализов...</div>
-                  ) : aiAnalyses.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
-                      Нет записей анализа звонков. Провайдер или аудиозапись не доступны — выдуманный анализ не формируется.
-                    </div>
-                  ) : (
-                    aiAnalyses.map((item) => (
-                      <div key={item.id} className="rounded-xl border border-slate-200 bg-white p-4 space-y-2 text-xs">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold">Статус: {item.status}</span>
-                          <span className="text-slate-400">Чек-лист: {item.checklist_version}</span>
-                        </div>
-                        {item.summary && <p className="text-slate-700">{item.summary}</p>}
-                        {item.status === 'READY' && !item.confirmed_task_id && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await api.post(`/calls/ai-analyses/${item.id}/confirm-task`, {});
-                              fetchAiAnalyses();
-                              showToast('Задача из ИИ-анализа подтверждена и создана');
-                            }}
-                            className="rounded-lg bg-purple-600 px-3 py-1.5 text-white font-bold"
-                          >
-                            Подтвердить следующий шаг
-                          </button>
-                        )}
-                        {canAssign && !item.flagged_incorrect && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await api.post(`/calls/ai-analyses/${item.id}/flag`, { reason: 'Отмечено руководителем' });
-                              fetchAiAnalyses();
-                            }}
-                            className="ml-2 rounded-lg border border-rose-200 px-3 py-1.5 text-rose-700 font-bold"
-                          >
-                            Отметить ошибку ИИ
-                          </button>
-                        )}
-                      </div>
-                    ))
-                  )}
-                </div>
+                <CallAiTab
+                  leadId={leadId}
+                  user={user}
+                  canFlag={Boolean(canAssign)}
+                  isActiveTab={Boolean(isOpen && activeTab === 'ai')}
+                  onTaskConfirmed={() => fetchLeadDetails()}
+                  onShowToast={showToast}
+                />
               )}
               {/* TAB 1: NOTES & TIMELINE */}
               {activeTab === 'notes' && (
