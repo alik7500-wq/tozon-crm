@@ -238,4 +238,184 @@ describe('GAP-02B: CallAiTab UI', () => {
     expect(clearTimeoutSpy).toHaveBeenCalled();
     clearTimeoutSpy.mockRestore();
   });
+
+  it('5. In-flight enqueue/confirm/flag on old lead does not block or clear lock on new context', async () => {
+    let resolveOldEnqueue;
+    api.get.mockImplementation(async (url) => {
+      if (url === '/calls/leads/101/ai-analyses') return { data: { aiConfigured: true, analyses: [] } };
+      if (url === '/calls/leads/101') return { data: { calls: [{ id: 'c101', phone: '+992900001101', direction: 'INCOMING', duration: 10, start_time: 1700000000, recording: 'https://demo.moizvonki.ru/1.mp3' }] } };
+      if (url === '/calls/leads/102/ai-analyses') return { data: { aiConfigured: true, analyses: [] } };
+      if (url === '/calls/leads/102') return { data: { calls: [{ id: 'c102', phone: '+992900001102', direction: 'INCOMING', duration: 10, start_time: 1700000000, recording: 'https://demo.moizvonki.ru/2.mp3' }] } };
+      return { data: {} };
+    });
+    api.post.mockImplementationOnce(() => new Promise((r) => { resolveOldEnqueue = r; }));
+
+    const { rerender } = render(
+      <CallAiTab leadId={101} user={{ id: 2, role: 'SALES_MANAGER' }} canFlag={false} isActiveTab={true} />
+    );
+    const btn101 = await screen.findByRole('button', { name: /Анализировать звонок/i });
+    fireEvent.click(btn101);
+    expect(btn101.disabled).toBe(true);
+
+    // Switch to lead 102 while lead 101 enqueue is still in flight
+    rerender(<CallAiTab leadId={102} user={{ id: 2, role: 'SALES_MANAGER' }} canFlag={false} isActiveTab={true} />);
+    const btn102 = await screen.findByRole('button', { name: /Анализировать звонок/i });
+    expect(btn102.disabled).toBe(false);
+
+    // Start enqueue on lead 102, then resolve old lead 101 -> lead 102 stays busy until its own finishes!
+    let resolveNewEnqueue;
+    api.post.mockImplementationOnce(() => new Promise((r) => { resolveNewEnqueue = r; }));
+    fireEvent.click(btn102);
+    expect(btn102.disabled).toBe(true);
+
+    resolveOldEnqueue({ data: { analysis: { id: 1, status: 'QUEUED' } } });
+    await Promise.resolve();
+    expect(btn102.disabled).toBe(true);
+
+    resolveNewEnqueue({ data: { analysis: { id: 2, status: 'QUEUED' } } });
+    await waitFor(() => expect(btn102.disabled).toBe(false));
+  });
+
+  it('6. 403 on calls invalidates late 200 on analyses; late 403 from old confirm-task check does not clear new lead', async () => {
+    // 6a. 403 on calls arrives before slow 200 on analyses -> data is NOT restored!
+    let resolveSlowAnalyses;
+    api.get.mockImplementation((url) => {
+      if (url === '/calls/leads/101/ai-analyses') return new Promise((r) => { resolveSlowAnalyses = r; });
+      if (url === '/calls/leads/101') {
+        const err = new Error('Forbidden');
+        err.response = { status: 403, data: { message: 'Доступ отозван' } };
+        return Promise.reject(err);
+      }
+      if (url === '/calls/leads/102/ai-analyses') return Promise.resolve({ data: { aiConfigured: true, analyses: [READY_ANALYSIS] } });
+      if (url === '/calls/leads/102') return Promise.resolve({ data: { calls: [] } });
+      return Promise.resolve({ data: {} });
+    });
+
+    const { rerender } = render(
+      <CallAiTab leadId={101} user={{ id: 2, role: 'SALES_MANAGER' }} canFlag={false} isActiveTab={true} />
+    );
+    await screen.findByText('Доступ отозван');
+    resolveSlowAnalyses({ data: { aiConfigured: true, analyses: [READY_ANALYSIS] } });
+    await Promise.resolve();
+    expect(screen.queryByText('Клиент интересуется 2-комнатной квартирой.')).toBeNull();
+
+    // 6b. Timeout on confirm-task on lead 102 -> nested GET /calls/ai-analyses/10 is slow -> switch to lead 103 -> late 403 from /10 does NOT clear lead 103!
+    let rejectOldNestedCheck;
+    api.get.mockImplementation((url) => {
+      if (url === '/calls/leads/102/ai-analyses') return Promise.resolve({ data: { aiConfigured: true, analyses: [READY_ANALYSIS] } });
+      if (url === '/calls/leads/102') return Promise.resolve({ data: { calls: [] } });
+      if (url === '/calls/ai-analyses/10') return new Promise((_, rej) => { rejectOldNestedCheck = rej; });
+      if (url === '/calls/leads/103/ai-analyses') {
+        return Promise.resolve({ data: { aiConfigured: true, analyses: [{ ...READY_ANALYSIS, id: 99, summary: 'Свежий лид 103' }] } });
+      }
+      if (url === '/calls/leads/103') return Promise.resolve({ data: { calls: [] } });
+      return Promise.resolve({ data: {} });
+    });
+    api.post.mockRejectedValueOnce(new Error('Network timeout'));
+
+    rerender(<CallAiTab leadId={102} user={{ id: 2, role: 'SALES_MANAGER' }} canFlag={false} isActiveTab={true} />);
+    await screen.findByText('Клиент интересуется 2-комнатной квартирой.');
+    fireEvent.click(screen.getByRole('button', { name: /Подтвердить следующий шаг/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Создать задачу/i }));
+    await waitFor(() => expect(typeof rejectOldNestedCheck).toBe('function'));
+
+    // Switch to lead 103 before nested check rejects with 403
+    rerender(<CallAiTab leadId={103} user={{ id: 2, role: 'SALES_MANAGER' }} canFlag={false} isActiveTab={true} />);
+    await screen.findByText('Свежий лид 103');
+
+    const late403 = new Error('Forbidden');
+    late403.response = { status: 403, data: { message: 'Старый 403' } };
+    rejectOldNestedCheck(late403);
+    await Promise.resolve();
+
+    expect(screen.getByText('Свежий лид 103')).toBeTruthy();
+    expect(screen.queryByText('Старый 403')).toBeNull();
+  });
+
+  it('7. Overlapping manual refresh supersedes stale poll and switching context keeps polling alive for new lead', async () => {
+    vi.useFakeTimers();
+    let resolveStalePoll;
+    let pollCallCount = 0;
+
+    api.get.mockImplementation((url) => {
+      if (url === '/calls/leads/101/ai-analyses') {
+        pollCallCount += 1;
+        if (pollCallCount === 1) {
+          return Promise.resolve({
+            data: { aiConfigured: true, analyses: [{ id: 1, external_call_id: 'c1', status: 'QUEUED', checklist_version: 'v1.0' }] }
+          });
+        }
+        if (pollCallCount === 2) {
+          // Slow poll response (stale!)
+          return new Promise((r) => { resolveStalePoll = r; });
+        }
+        // Manual refresh response (newer!)
+        return Promise.resolve({
+          data: { aiConfigured: true, analyses: [{ id: 1, external_call_id: 'c1', status: 'READY', summary: 'Актуальный итог', checklist_version: 'v1.0' }] }
+        });
+      }
+      if (url === '/calls/leads/101') return Promise.resolve({ data: { calls: [] } });
+      if (url === '/calls/leads/102/ai-analyses') {
+        return Promise.resolve({
+          data: { aiConfigured: true, analyses: [{ id: 2, external_call_id: 'c2_poll', status: 'PROCESSING', checklist_version: 'v1.0' }] }
+        });
+      }
+      if (url === '/calls/leads/102') return Promise.resolve({ data: { calls: [] } });
+      return Promise.resolve({ data: {} });
+    });
+
+    const { rerender } = render(
+      <CallAiTab leadId={101} user={{ id: 2, role: 'SALES_MANAGER' }} canFlag={false} isActiveTab={true} />
+    );
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    expect(screen.getByText('В очереди')).toBeTruthy();
+
+    // Advance 3000ms so background poll (#2) starts and hangs
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(pollCallCount).toBe(2);
+
+    // User clicks Manual Refresh while poll #2 is in flight -> poll #2 is marked stale and manual #3 is queued
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Обновить/i }));
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    // Resolve stale poll #2 with old QUEUED -> MUST NOT overwrite, and queued manual #3 runs immediately!
+    await act(async () => {
+      resolveStalePoll({
+        data: { aiConfigured: true, analyses: [{ id: 1, external_call_id: 'c1', status: 'QUEUED', checklist_version: 'v1.0' }] }
+      });
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(screen.getByText('Актуальный итог')).toBeTruthy();
+
+    // Switch to lead 102 (PROCESSING) -> polling continues for lead 102!
+    let lead102Gets = 0;
+    api.get.mockImplementation((url) => {
+      if (url === '/calls/leads/102/ai-analyses') {
+        lead102Gets += 1;
+        return Promise.resolve({
+          data: {
+            aiConfigured: true,
+            analyses: [{
+              id: 2,
+              external_call_id: 'c2_poll',
+              status: lead102Gets >= 2 ? 'READY' : 'PROCESSING',
+              summary: lead102Gets >= 2 ? 'Лид 102 готов по polling' : null,
+              checklist_version: 'v1.0'
+            }]
+          }
+        });
+      }
+      return Promise.resolve({ data: { calls: [] } });
+    });
+
+    await act(async () => {
+      rerender(<CallAiTab leadId={102} user={{ id: 2, role: 'SALES_MANAGER' }} canFlag={false} isActiveTab={true} />);
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(screen.getByText('Обрабатывается')).toBeTruthy();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
+    expect(screen.getByText('Лид 102 готов по polling')).toBeTruthy();
+  });
 });

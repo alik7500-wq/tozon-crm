@@ -82,6 +82,11 @@ function isUncertainError(err) {
   return st >= 500 || st === 408 || st === 429;
 }
 
+function isAuthError(err) {
+  const st = err?.response?.status;
+  return st === 401 || st === 403;
+}
+
 export const CallAiTab = ({ leadId, user, canFlag, isActiveTab, onTaskConfirmed, onShowToast }) => {
   const [calls, setCalls] = useState([]);
   const [callsError, setCallsError] = useState('');
@@ -106,18 +111,27 @@ export const CallAiTab = ({ leadId, user, canFlag, isActiveTab, onTaskConfirmed,
   const [isFlagging, setIsFlagging] = useState(false);
 
   const mountedRef = useRef(true);
-  const epochRef = useRef({ leadId, userId: user?.id, epoch: 0 });
+  const contextEpochRef = useRef(0);
+  const accessDeniedRef = useRef(false);
+
+  // Unified refresh coordinator refs
+  const latestLoadSeqRef = useRef(0);
+  const minValidLoadSeqRef = useRef(0);
+  const loadInFlightRef = useRef(false);
+  const pendingRefreshRef = useRef(null);
+  const activeLoadAbortRef = useRef(null);
+
+  // Per-operation generation IDs so old finally/catch never clears or blocks new context
+  const enqueueOpIdRef = useRef(0);
+  const confirmOpIdRef = useRef(0);
+  const flagOpIdRef = useRef(0);
+
+  // Polling refs
   const pollTimerRef = useRef(null);
   const pollDelayRef = useRef(3000);
-  const pollInFlightRef = useRef(false);
   const segmentRefs = useRef({});
 
-  const isCurrentEpoch = (snapshot) => (
-    mountedRef.current &&
-    epochRef.current.leadId === snapshot.leadId &&
-    epochRef.current.userId === snapshot.userId &&
-    epochRef.current.epoch === snapshot.epoch
-  );
+  const isContextValid = (epoch) => mountedRef.current && contextEpochRef.current === epoch;
 
   const clearPollTimer = useCallback(() => {
     if (pollTimerRef.current) {
@@ -126,102 +140,198 @@ export const CallAiTab = ({ leadId, user, canFlag, isActiveTab, onTaskConfirmed,
     }
   }, []);
 
-  const handleAuthFailure = useCallback((err) => {
-    const status = err?.response?.status;
-    if (status === 401 || status === 403) {
-      setAccessDenied(true);
-      setAnalyses([]);
-      setCalls([]);
-      setConfirmDraft(null);
-      setFlagDraftId(null);
-      setApiError(err?.response?.data?.message || 'Нет доступа к анализам звонков этого лида');
-      clearPollTimer();
-      return true;
+  const abortActiveLoad = useCallback(() => {
+    if (activeLoadAbortRef.current) {
+      activeLoadAbortRef.current.abort();
+      activeLoadAbortRef.current = null;
     }
-    return false;
-  }, [clearPollTimer]);
+  }, []);
 
-  const loadTabData = useCallback(async ({ silent = false } = {}) => {
-    if (!leadId) return;
-    const snapshot = { ...epochRef.current };
+  const invalidateAccessForContext = useCallback((epoch, err) => {
+    if (!isContextValid(epoch)) return false;
+    accessDeniedRef.current = true;
+    minValidLoadSeqRef.current = latestLoadSeqRef.current + 1;
+    pendingRefreshRef.current = null;
+    clearPollTimer();
+    abortActiveLoad();
+
+    setAccessDenied(true);
+    setAnalyses([]);
+    setCalls([]);
+    setCallsError('');
+    setAiConfigured(null);
+    setWorkerEnabled(undefined);
+    setConfirmDraft(null);
+    setConfirmError('');
+    setConfirmedTasksByAnalysis({});
+    setFlagDraftId(null);
+    setFlagReason('');
+    setRetryableCallKeys({});
+    setActiveSegmentRef(null);
+    setLoading(false);
+    setEnqueuingCallId(null);
+    setIsConfirming(false);
+    setIsFlagging(false);
+    setApiError(err?.response?.data?.message || 'Нет доступа к анализам звонков этого лида');
+    return true;
+  }, [clearPollTimer, abortActiveLoad]);
+
+  const executeLoad = useCallback(async ({ silent = false, explicitRetry = false, epoch = contextEpochRef.current } = {}) => {
+    if (!leadId || !isContextValid(epoch)) return;
+    if (accessDeniedRef.current && !explicitRetry) return;
+
+    if (explicitRetry) {
+      accessDeniedRef.current = false;
+      setAccessDenied(false);
+    }
+
+    const seq = ++latestLoadSeqRef.current;
+    loadInFlightRef.current = true;
+    abortActiveLoad();
+    const controller = new AbortController();
+    activeLoadAbortRef.current = controller;
+
     if (!silent) {
       setLoading(true);
       setApiError('');
       setCallsError('');
     }
 
-    const [analysesSettled, callsSettled] = await Promise.allSettled([
-      api.get(`/calls/leads/${leadId}/ai-analyses`),
-      api.get(`/calls/leads/${leadId}`)
-    ]);
+    try {
+      const watchAuth = (promise) => promise.catch((err) => {
+        if (isAuthError(err)) {
+          invalidateAccessForContext(epoch, err);
+        }
+        throw err;
+      });
+      const [analysesSettled, callsSettled] = await Promise.allSettled([
+        watchAuth(api.get(`/calls/leads/${leadId}/ai-analyses`, { signal: controller.signal })),
+        watchAuth(api.get(`/calls/leads/${leadId}`, { signal: controller.signal }))
+      ]);
 
-    if (!isCurrentEpoch(snapshot)) return;
+      if (!isContextValid(epoch)) return;
 
-    if (analysesSettled.status === 'fulfilled') {
-      const payload = analysesSettled.value?.data || analysesSettled.value || {};
-      setAiConfigured(Boolean(payload.aiConfigured));
-      if (payload.workerEnabled !== undefined) {
-        setWorkerEnabled(Boolean(payload.workerEnabled));
+      // Check auth failure FIRST across both responses before applying any data
+      const authErr =
+        (analysesSettled.status === 'rejected' && isAuthError(analysesSettled.reason) && analysesSettled.reason) ||
+        (callsSettled.status === 'rejected' && isAuthError(callsSettled.reason) && callsSettled.reason);
+      if (authErr) {
+        invalidateAccessForContext(epoch, authErr);
+        return;
       }
-      setAnalyses(Array.isArray(payload.analyses) ? payload.analyses : []);
-      setAccessDenied(false);
-    } else {
-      const err = analysesSettled.reason;
-      if (!handleAuthFailure(err)) {
+
+      if (accessDeniedRef.current || seq < minValidLoadSeqRef.current) {
+        return;
+      }
+
+      if (analysesSettled.status === 'fulfilled') {
+        const payload = analysesSettled.value?.data || analysesSettled.value || {};
+        setAiConfigured(Boolean(payload.aiConfigured));
+        if (payload.workerEnabled !== undefined) {
+          setWorkerEnabled(Boolean(payload.workerEnabled));
+        }
+        setAnalyses(Array.isArray(payload.analyses) ? payload.analyses : []);
+        setAccessDenied(false);
+      } else {
+        const err = analysesSettled.reason;
         setApiError(err?.response?.data?.message || 'Не удалось загрузить анализы звонков. Повторите попытку.');
       }
-    }
 
-    if (callsSettled.status === 'fulfilled') {
-      const callsPayload = callsSettled.value?.data || callsSettled.value || {};
-      setCalls(Array.isArray(callsPayload.calls) ? callsPayload.calls : []);
-      setCallsError('');
-    } else {
-      const err = callsSettled.reason;
-      if (!handleAuthFailure(err)) {
+      if (callsSettled.status === 'fulfilled') {
+        const callsPayload = callsSettled.value?.data || callsSettled.value || {};
+        setCalls(Array.isArray(callsPayload.calls) ? callsPayload.calls : []);
+        setCallsError('');
+      } else {
+        const err = callsSettled.reason;
         setCalls([]);
         setCallsError(err?.response?.data?.message || 'Список звонков временно недоступен');
       }
+    } finally {
+      if (activeLoadAbortRef.current === controller) {
+        activeLoadAbortRef.current = null;
+      }
+      if (isContextValid(epoch)) {
+        loadInFlightRef.current = false;
+        if (!silent) {
+          setLoading(false);
+        }
+        const queued = pendingRefreshRef.current;
+        if (queued && (!accessDeniedRef.current || queued.explicitRetry)) {
+          pendingRefreshRef.current = null;
+          await executeLoad({ ...queued, epoch });
+        }
+      }
+    }
+  }, [leadId, abortActiveLoad, invalidateAccessForContext]);
+
+  const requestRefresh = useCallback(async ({ silent = false, explicitRetry = false } = {}) => {
+    const epoch = contextEpochRef.current;
+    if (!leadId || !isContextValid(epoch)) return;
+    if (accessDeniedRef.current && !explicitRetry) return;
+
+    if (loadInFlightRef.current) {
+      if (!silent) {
+        // Mark any older in-flight load (like background poll) as stale so it cannot overwrite manual refresh
+        minValidLoadSeqRef.current = latestLoadSeqRef.current + 1;
+      }
+      const prev = pendingRefreshRef.current;
+      pendingRefreshRef.current = {
+        silent: prev ? (prev.silent && silent) : silent,
+        explicitRetry: Boolean(prev?.explicitRetry || explicitRetry)
+      };
+      return;
     }
 
-    if (isCurrentEpoch(snapshot) && !silent) {
-      setLoading(false);
-    }
-  }, [leadId, handleAuthFailure]);
+    await executeLoad({ silent, explicitRetry, epoch });
+  }, [leadId, executeLoad]);
 
-  // Reset state on lead/user change and clean up timers on unmount
+  // Reset all context & operation state on lead/user/tab change and unmount
   useEffect(() => {
     mountedRef.current = true;
-    epochRef.current = {
-      leadId,
-      userId: user?.id,
-      epoch: epochRef.current.epoch + 1
-    };
+    const nextEpoch = contextEpochRef.current + 1;
+    contextEpochRef.current = nextEpoch;
+    accessDeniedRef.current = false;
+    loadInFlightRef.current = false;
+    pendingRefreshRef.current = null;
+    minValidLoadSeqRef.current = latestLoadSeqRef.current + 1;
+    enqueueOpIdRef.current += 1;
+    confirmOpIdRef.current += 1;
+    flagOpIdRef.current += 1;
+
     clearPollTimer();
+    abortActiveLoad();
     pollDelayRef.current = 3000;
+
     setCalls([]);
     setCallsError('');
     setAnalyses([]);
     setAiConfigured(null);
     setWorkerEnabled(undefined);
+    setLoading(false);
     setApiError('');
     setAccessDenied(false);
+    setEnqueuingCallId(null);
     setConfirmDraft(null);
+    setIsConfirming(false);
     setConfirmError('');
     setConfirmedTasksByAnalysis({});
     setRetryableCallKeys({});
     setActiveSegmentRef(null);
     setFlagDraftId(null);
+    setFlagReason('');
+    setIsFlagging(false);
 
     if (leadId && isActiveTab) {
-      loadTabData();
+      executeLoad({ silent: false, explicitRetry: true, epoch: nextEpoch });
     }
 
     return () => {
       mountedRef.current = false;
+      contextEpochRef.current += 1;
       clearPollTimer();
+      abortActiveLoad();
     };
-  }, [leadId, user?.id, isActiveTab, loadTabData, clearPollTimer]);
+  }, [leadId, user?.id, isActiveTab, executeLoad, clearPollTimer, abortActiveLoad]);
 
   // Safe non-overlapping backoff polling while QUEUED/PROCESSING analyses exist on active tab
   const hasPendingQueue = !accessDenied && analyses.some((a) => a.status === 'QUEUED' || a.status === 'PROCESSING');
@@ -232,21 +342,17 @@ export const CallAiTab = ({ leadId, user, canFlag, isActiveTab, onTaskConfirmed,
       return undefined;
     }
 
+    const epoch = contextEpochRef.current;
     let cancelled = false;
+
     const scheduleNext = () => {
-      if (cancelled || !mountedRef.current) return;
+      if (cancelled || !isContextValid(epoch)) return;
       pollTimerRef.current = setTimeout(async () => {
-        if (cancelled || !mountedRef.current || pollInFlightRef.current) return;
-        pollInFlightRef.current = true;
-        try {
-          await loadTabData({ silent: true });
-          pollDelayRef.current = Math.min(15000, Math.round(pollDelayRef.current * 1.5));
-        } finally {
-          pollInFlightRef.current = false;
-          if (!cancelled && mountedRef.current) {
-            scheduleNext();
-          }
-        }
+        if (cancelled || !isContextValid(epoch)) return;
+        await requestRefresh({ silent: true });
+        if (cancelled || !isContextValid(epoch)) return;
+        pollDelayRef.current = Math.min(15000, Math.round(pollDelayRef.current * 1.5));
+        scheduleNext();
       }, pollDelayRef.current);
     };
 
@@ -255,11 +361,12 @@ export const CallAiTab = ({ leadId, user, canFlag, isActiveTab, onTaskConfirmed,
       cancelled = true;
       clearPollTimer();
     };
-  }, [isActiveTab, leadId, hasPendingQueue, loadTabData, clearPollTimer]);
+  }, [isActiveTab, leadId, user?.id, hasPendingQueue, requestRefresh, clearPollTimer]);
 
   const handleEnqueueCall = async (call) => {
     if (!call?.id || enqueuingCallId) return;
-    const snapshot = { ...epochRef.current };
+    const epoch = contextEpochRef.current;
+    const opId = ++enqueueOpIdRef.current;
     const stableKey = retryableCallKeys[call.id] || `ai_ui_${leadId}_${call.id}_${Date.now()}`;
     setRetryableCallKeys((prev) => ({ ...prev, [call.id]: stableKey }));
     setEnqueuingCallId(call.id);
@@ -270,7 +377,8 @@ export const CallAiTab = ({ leadId, user, canFlag, isActiveTab, onTaskConfirmed,
         external_call_id: String(call.id),
         idempotency_key: stableKey
       });
-      if (!isCurrentEpoch(snapshot)) return;
+      if (!isContextValid(epoch) || opId !== enqueueOpIdRef.current) return;
+
       const created = res?.data?.analysis || res?.analysis;
       setRetryableCallKeys((prev) => {
         const next = { ...prev };
@@ -278,7 +386,8 @@ export const CallAiTab = ({ leadId, user, canFlag, isActiveTab, onTaskConfirmed,
         return next;
       });
       if (created) {
-        await loadTabData({ silent: true });
+        await requestRefresh({ silent: true });
+        if (!isContextValid(epoch)) return;
         onShowToast?.(
           created.status === 'QUEUED'
             ? 'Звонок поставлен в очередь ИИ-анализа'
@@ -286,13 +395,15 @@ export const CallAiTab = ({ leadId, user, canFlag, isActiveTab, onTaskConfirmed,
         );
       }
     } catch (err) {
-      if (!isCurrentEpoch(snapshot)) return;
-      if (handleAuthFailure(err)) return;
+      if (!isContextValid(epoch) || opId !== enqueueOpIdRef.current) return;
+      if (isAuthError(err)) {
+        invalidateAccessForContext(epoch, err);
+        return;
+      }
 
       if (isUncertainError(err)) {
-        // Re-read current state on timeout/5xx and preserve same idempotency_key if not yet saved
-        await loadTabData({ silent: true });
-        if (!isCurrentEpoch(snapshot)) return;
+        await requestRefresh({ silent: true });
+        if (!isContextValid(epoch)) return;
         setApiError('Ответ сервера не подтверждён. Состояние обновлено; при необходимости повторите с тем же ключом.');
       } else {
         setRetryableCallKeys((prev) => {
@@ -303,7 +414,7 @@ export const CallAiTab = ({ leadId, user, canFlag, isActiveTab, onTaskConfirmed,
         setApiError(err?.response?.data?.message || 'Не удалось поставить звонок на анализ');
       }
     } finally {
-      if (isCurrentEpoch(snapshot)) {
+      if (isContextValid(epoch) && opId === enqueueOpIdRef.current) {
         setEnqueuingCallId(null);
       }
     }
@@ -325,7 +436,9 @@ export const CallAiTab = ({ leadId, user, canFlag, isActiveTab, onTaskConfirmed,
   const handleConfirmSubmit = async (e) => {
     e.preventDefault();
     if (!confirmDraft || isConfirming) return;
-    const snapshot = { ...epochRef.current };
+    const epoch = contextEpochRef.current;
+    const opId = ++confirmOpIdRef.current;
+    const targetAnalysisId = confirmDraft.analysisId;
     setIsConfirming(true);
     setConfirmError('');
 
@@ -335,22 +448,23 @@ export const CallAiTab = ({ leadId, user, canFlag, isActiveTab, onTaskConfirmed,
         date: confirmDraft.date,
         time: confirmDraft.time
       });
-      const res = await api.post(`/calls/ai-analyses/${confirmDraft.analysisId}/confirm-task`, {
+      const res = await api.post(`/calls/ai-analyses/${targetAnalysisId}/confirm-task`, {
         type: confirmDraft.type,
         title: confirmDraft.title.trim(),
         ...duePayload
       });
-      if (!isCurrentEpoch(snapshot)) return;
+      if (!isContextValid(epoch) || opId !== confirmOpIdRef.current) return;
 
       const payload = res?.data || res || {};
       if (payload.task) {
         setConfirmedTasksByAnalysis((prev) => ({
           ...prev,
-          [confirmDraft.analysisId]: payload.task
+          [targetAnalysisId]: payload.task
         }));
       }
       setConfirmDraft(null);
-      await loadTabData({ silent: true });
+      await requestRefresh({ silent: true });
+      if (!isContextValid(epoch)) return;
       onTaskConfirmed?.(payload.task);
       onShowToast?.(
         payload.alreadyConfirmed
@@ -358,30 +472,38 @@ export const CallAiTab = ({ leadId, user, canFlag, isActiveTab, onTaskConfirmed,
           : 'Задача подтверждена и создана'
       );
     } catch (err) {
-      if (!isCurrentEpoch(snapshot)) return;
-      if (handleAuthFailure(err)) return;
+      if (!isContextValid(epoch) || opId !== confirmOpIdRef.current) return;
+      if (isAuthError(err)) {
+        invalidateAccessForContext(epoch, err);
+        return;
+      }
 
       if (isUncertainError(err)) {
-        // Re-read analysis directly so we know if task was already persisted
         try {
-          const checkRes = await api.get(`/calls/ai-analyses/${confirmDraft.analysisId}`);
-          if (!isCurrentEpoch(snapshot)) return;
+          const checkRes = await api.get(`/calls/ai-analyses/${targetAnalysisId}`);
+          if (!isContextValid(epoch) || opId !== confirmOpIdRef.current) return;
           const latest = checkRes?.data?.analysis || checkRes?.analysis;
           if (latest?.confirmed_task_id) {
             setConfirmDraft(null);
-            await loadTabData({ silent: true });
+            await requestRefresh({ silent: true });
+            if (!isContextValid(epoch)) return;
             onShowToast?.(`Задача #${latest.confirmed_task_id} уже подтверждена на сервере`);
             return;
           }
         } catch (readErr) {
-          if (handleAuthFailure(readErr)) return;
+          if (!isContextValid(epoch) || opId !== confirmOpIdRef.current) return;
+          if (isAuthError(readErr)) {
+            invalidateAccessForContext(epoch, readErr);
+            return;
+          }
         }
+        if (!isContextValid(epoch) || opId !== confirmOpIdRef.current) return;
         setConfirmError('Ответ подтверждения не получен. Повторный запрос безопасен и не создаст дубль задачи.');
       } else {
         setConfirmError(err?.response?.data?.message || 'Ошибка подтверждения задачи');
       }
     } finally {
-      if (isCurrentEpoch(snapshot)) {
+      if (isContextValid(epoch) && opId === confirmOpIdRef.current) {
         setIsConfirming(false);
       }
     }
@@ -389,22 +511,26 @@ export const CallAiTab = ({ leadId, user, canFlag, isActiveTab, onTaskConfirmed,
 
   const handleFlagSubmit = async (analysisId) => {
     if (!flagReason.trim() || isFlagging) return;
-    const snapshot = { ...epochRef.current };
+    const epoch = contextEpochRef.current;
+    const opId = ++flagOpIdRef.current;
     setIsFlagging(true);
     try {
       await api.post(`/calls/ai-analyses/${analysisId}/flag`, { reason: flagReason.trim() });
-      if (!isCurrentEpoch(snapshot)) return;
+      if (!isContextValid(epoch) || opId !== flagOpIdRef.current) return;
       setFlagDraftId(null);
       setFlagReason('');
-      await loadTabData({ silent: true });
+      await requestRefresh({ silent: true });
+      if (!isContextValid(epoch)) return;
       onShowToast?.('Отметка об ошибке ИИ сохранена');
     } catch (err) {
-      if (!isCurrentEpoch(snapshot)) return;
-      if (!handleAuthFailure(err)) {
-        setApiError(err?.response?.data?.message || 'Не удалось сохранить отметку ошибки ИИ');
+      if (!isContextValid(epoch) || opId !== flagOpIdRef.current) return;
+      if (isAuthError(err)) {
+        invalidateAccessForContext(epoch, err);
+        return;
       }
+      setApiError(err?.response?.data?.message || 'Не удалось сохранить отметку ошибки ИИ');
     } finally {
-      if (isCurrentEpoch(snapshot)) {
+      if (isContextValid(epoch) && opId === flagOpIdRef.current) {
         setIsFlagging(false);
       }
     }
@@ -463,7 +589,7 @@ export const CallAiTab = ({ leadId, user, canFlag, isActiveTab, onTaskConfirmed,
         </div>
         <button
           type="button"
-          onClick={() => loadTabData()}
+          onClick={() => requestRefresh({ silent: false, explicitRetry: true })}
           disabled={loading}
           className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
         >
