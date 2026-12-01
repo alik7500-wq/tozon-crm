@@ -25,7 +25,14 @@ export const PaymentReceiptPrintModal = ({ payment, deal, onClose, initialLang =
   const pkoFormRef = useRef(null);
   const [lang, setLang] = useState(initialLang);
   const [printHalf, setPrintHalf] = useState('TOP');
-  const [asyncDeal, setAsyncDeal] = useState(deal || payment?.deal || null);
+  const [loadedDeal, setLoadedDeal] = useState(null);
+  const suppliedDeal = deal || payment?.deal;
+  const targetDealId = suppliedDeal?.id || payment?.deal_id || payment?.dealId;
+  const requiresDealDetails = Boolean(targetDealId && (
+    !(suppliedDeal?.building_name || suppliedDeal?.units?.floors?.sections?.buildings?.name) ||
+    !(suppliedDeal?.unit_number ?? suppliedDeal?.units?.unit_number)
+  ));
+  const loadingDealDetails = requiresDealDetails && loadedDeal?.id !== targetDealId;
 
   const { requestClose } = useModalDismiss({
     isOpen: Boolean(payment),
@@ -40,24 +47,20 @@ export const PaymentReceiptPrintModal = ({ payment, deal, onClose, initialLang =
   }, []);
 
   useEffect(() => {
-    if (deal) {
-      setAsyncDeal(deal);
-      return;
-    }
-    if (payment?.deal) {
-      setAsyncDeal(payment.deal);
-      return;
-    }
-    const targetDealId = payment?.deal_id || payment?.dealId;
-    if (targetDealId) {
-      api.get(`/deals/${targetDealId}`)
-        .then(res => {
-          const d = res?.data?.deal || res?.data || res;
-          if (d) setAsyncDeal(d);
-        })
-        .catch(err => console.warn('Could not load deal for receipt:', err));
-    }
-  }, [deal, payment]);
+    if (!requiresDealDetails) return;
+    let active = true;
+    api.get(`/deals/${targetDealId}`)
+      .then(res => {
+        const details = res?.data?.deal || res?.data || res;
+        if (active) setLoadedDeal({ id: targetDealId, details });
+      })
+      .catch(err => {
+        if (!active) return;
+        console.warn('Could not load deal for receipt:', err);
+        setLoadedDeal({ id: targetDealId, details: null });
+      });
+    return () => { active = false; };
+  }, [requiresDealDetails, targetDealId]);
 
   useEffect(() => {
     const fitHalfPage = () => {
@@ -92,7 +95,9 @@ export const PaymentReceiptPrintModal = ({ payment, deal, onClose, initialLang =
 
   if (!payment) return null;
 
-  const activeDeal = deal || asyncDeal || payment?.deal || null;
+  const activeDeal = requiresDealDetails && loadedDeal?.id === targetDealId && loadedDeal.details
+    ? { ...suppliedDeal, ...loadedDeal.details }
+    : suppliedDeal || null;
 
   const handlePrint = () => {
     window.print();
@@ -367,7 +372,8 @@ export const PaymentReceiptPrintModal = ({ payment, deal, onClose, initialLang =
             <button
               type="button"
               onClick={handlePrint}
-              className="flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-5 py-1.5 text-xs font-bold text-white shadow-md transition cursor-pointer"
+              disabled={loadingDealDetails}
+              className="flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-5 py-1.5 text-xs font-bold text-white shadow-md transition cursor-pointer disabled:opacity-50"
             >
               <Printer className="h-4 w-4" />
               <span>{isTJ ? 'Чоп кардан' : 'Печать'}</span>
