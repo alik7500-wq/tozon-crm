@@ -584,11 +584,17 @@ export const PaymentReceiptPrintModal = ({ payment, deal, onClose, initialLang =
               </div>
 
               {/* Total amount summary */}
-              <div className="flex items-center justify-between text-xs font-bold pt-0.5">
+              <div className="flex items-start justify-between gap-2 text-xs font-bold pt-0.5">
                 <span>{isTJ ? 'Маблағ' : 'Сумма'}</span>
-                <span className="font-sans text-sm font-black underline">
-                  {amountFormatted}
-                </span>
+                <div className="min-w-0 text-right font-sans">
+                  <span className="text-sm font-black underline">{amountFormatted}</span>
+                  {hasValidExchangeData && (
+                    <div className="mt-0.5 text-[10px] font-medium leading-tight">
+                      <div>{isTJ ? 'Қурб' : 'Курс'}: {rateFormatted}</div>
+                      <div className="font-bold">{amountUsdFormatted}</div>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Date Table */}
