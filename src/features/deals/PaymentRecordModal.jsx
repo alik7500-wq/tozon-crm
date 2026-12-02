@@ -332,7 +332,7 @@ export const PaymentRecordModal = ({
                   </div>
                 )}
 
-                <ManualMessengerActions phone={smsRecipientPhone} text={smsPreviewText} disabled={smsSendLoading || smsPreviewLoading || Boolean(smsPreviewError)} />
+                <ManualMessengerActions clientId={deal?.lead_id} dealId={deal?.id} language={smsLanguage} phone={smsRecipientPhone} text={smsPreviewText} disabled={smsSendLoading || smsPreviewLoading || Boolean(smsPreviewError)} />
                 <div className="flex items-center gap-2 pt-1">
                   {notificationChannels(smsRecipientPhone).payom && <button
                     type="button"

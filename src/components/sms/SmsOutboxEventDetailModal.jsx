@@ -410,7 +410,7 @@ export function SmsOutboxEventDetailModal({ eventId, isOpen, onClose, onRefreshQ
               Закрыть
             </button>
 
-            {isApplicable && !showCancelConfirm && <ManualMessengerActions phone={previewData?.phone} text={previewData?.text} disabled={isSending || isLoading || isCancelling} />}
+            {isApplicable && !showCancelConfirm && <ManualMessengerActions clientId={previewData?.event?.client_id} dealId={previewData?.event?.deal_id} language={language} phone={previewData?.phone} text={previewData?.text} disabled={isSending || isLoading || isCancelling} />}
             {isApplicable && !showCancelConfirm && notificationChannels(previewData?.phone).payom && (
               <button
                 type="button"

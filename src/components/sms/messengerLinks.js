@@ -4,7 +4,8 @@ export function normalizeNotificationPhone(raw) {
   if (!/^\+?\d+$/.test(value)) return null;
   let digits = value.replace(/^\+/, '');
   if (value.startsWith('00')) digits = digits.slice(2);
-  else if (!value.startsWith('+') && digits.length === 9) digits = '992' + digits;
+  else if (/^8992\d{9}$/.test(value)) digits = digits.slice(1);
+  else if (/^0?\d{9}$/.test(value)) digits = '992' + digits.slice(-9);
   if (!/^[1-9]\d{7,14}$/.test(digits)) return null;
   if (digits.startsWith('992') && digits.length !== 12) return null;
   return '+' + digits;
