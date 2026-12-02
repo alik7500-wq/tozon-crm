@@ -1,3 +1,5 @@
+import ManualMessengerActions from './ManualMessengerActions.jsx';
+import { notificationChannels } from './messengerLinks.js';
 import React, { useState, useEffect } from 'react';
 import { api } from '../../api/client';
 import {
@@ -121,7 +123,7 @@ export function SmsOutboxEventDetailModal({ eventId, isOpen, onClose, onRefreshQ
   const dueDateDisplay = formatDateDDMMYYYY(rawDueDate);
 
   const handleConfirmSend = async () => {
-    if (!isApplicable || isSending) return;
+    if (!isApplicable || isSending || isLoading || !notificationChannels(previewData?.phone).payom) return;
     setIsSending(true);
     setErrorMessage(null);
     try {
@@ -408,7 +410,8 @@ export function SmsOutboxEventDetailModal({ eventId, isOpen, onClose, onRefreshQ
               Закрыть
             </button>
 
-            {isApplicable && !showCancelConfirm && (
+            {isApplicable && !showCancelConfirm && <ManualMessengerActions phone={previewData?.phone} text={previewData?.text} disabled={isSending || isLoading || isCancelling} />}
+            {isApplicable && !showCancelConfirm && notificationChannels(previewData?.phone).payom && (
               <button
                 type="button"
                 disabled={isSending || isLoading}
