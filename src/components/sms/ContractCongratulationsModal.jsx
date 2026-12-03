@@ -71,7 +71,7 @@ export function ContractCongratulationsModal() {
         {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
         {sent ? <p className="text-sm font-bold text-emerald-700">SMS отправлено</p> : <>
           {preview && !canSend && <p className="text-xs text-amber-700">Отправка недоступна. Статус: {preview.event?.status || 'не определён'}. Проверьте очередь SMS.</p>}
-          <ManualMessengerActions clientId={preview?.event?.client_id} dealId={preview?.event?.deal_id} language={language} phone={preview?.phone} text={preview?.text} disabled={!canSend || sending || loading} />
+          <ManualMessengerActions smsEventId={preview?.event?.id} clientId={preview?.event?.client_id} dealId={preview?.event?.deal_id} language={language} phone={preview?.phone} text={preview?.text} disabled={!canSend || sending || loading} />
           {notificationChannels(preview?.phone).payom && <button onClick={send} disabled={!canSend || sending || loading} className="w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 text-white font-bold disabled:opacity-50 cursor-pointer"><Send className="h-4 w-4" />{sending ? 'Отправка…' : 'Отправить SMS'}</button>}
           {error && !preview && <button onClick={() => load(deal, language)} className="text-sm text-blue-700 cursor-pointer">Повторить загрузку</button>}
         </>}

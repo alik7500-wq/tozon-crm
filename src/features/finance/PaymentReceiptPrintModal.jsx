@@ -67,7 +67,6 @@ export const PaymentReceiptPrintModal = ({ payment, deal, onClose, initialLang =
       const form = pkoFormRef.current;
       if (!form) return;
       form.style.zoom = '1';
-      form.style.width = '100%';
       // Reserve 4 mm above the A4 midpoint cutting line.
       const availableHeight = 132.5 * 96 / 25.4;
       for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -76,13 +75,11 @@ export const PaymentReceiptPrintModal = ({ payment, deal, onClose, initialLang =
         if (height <= availableHeight) break;
         const zoom = currentZoom * availableHeight / height;
         form.style.zoom = String(zoom);
-        form.style.width = `${100 / zoom}%`;
       }
     };
     const resetFit = () => {
       if (pkoFormRef.current) {
         pkoFormRef.current.style.zoom = '';
-        pkoFormRef.current.style.width = '';
       }
     };
     window.addEventListener('beforeprint', fitHalfPage);
@@ -303,9 +300,17 @@ export const PaymentReceiptPrintModal = ({ payment, deal, onClose, initialLang =
               padding: 2mm 0 4mm !important;
               break-inside: avoid;
             }
-            .pko-half-page .pko-form { break-inside: avoid; overflow: visible; }
+            .pko-half-page .pko-form {
+              display: grid;
+              grid-template-columns: minmax(0, 63fr) minmax(0, 37fr);
+              box-sizing: border-box;
+              width: 100%;
+              max-width: 100%;
+              break-inside: avoid;
+              overflow: visible;
+            }
             .pko-half-page #print-section.pko-bottom-slot { padding-top: 142.5mm !important; }
-            .pko-half-page .pko-form > div:not(.absolute) { padding: 3mm; min-width: 0; }
+            .pko-half-page .pko-form > div:not(.absolute) { padding: 3mm; width: auto; min-width: 0; overflow-wrap: anywhere; }
             .pko-half-page .pko-form .space-y-3 > :not(:last-child) { margin-bottom: 2mm; }
             .pko-half-page .pko-form .space-y-2\\.5 > :not(:last-child) { margin-bottom: 1.5mm; }
             .pko-half-page .pko-form table { break-inside: avoid !important; }

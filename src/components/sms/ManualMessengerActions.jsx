@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { api } from '../../api/client';
 import { messengerLinks } from './messengerLinks.js';
 
-export default function ManualMessengerActions({ clientId, dealId, phone, text, language = 'tj', disabled = false, onLogged }) {
+export default function ManualMessengerActions({ clientId, dealId, smsEventId, phone, text, language = 'tj', disabled = false, onLogged }) {
   const [feedback, setFeedback] = useState('');
   const [entry, setEntry] = useState(null);
   const [opened, setOpened] = useState(false);
@@ -30,7 +30,7 @@ export default function ManualMessengerActions({ clientId, dealId, phone, text, 
 
   function prepare(channel) {
     if (inFlight.current) return;
-    const data = { clientId, dealId, channel, language, phone, message: text };
+    const data = { clientId, dealId, smsEventId, channel, language, phone, message: text };
     const key = JSON.stringify(data);
     if (operation.current?.key !== key) {
       operation.current = { key, registration: crypto.randomUUID(), confirmation: crypto.randomUUID() };
