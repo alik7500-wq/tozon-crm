@@ -243,10 +243,10 @@ export const DebtorsPage = () => {
                                 type="button"
                                 onClick={() => setSmsDebtor(d)}
                                 className="inline-flex items-center gap-1 rounded-xl bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200/80 px-2.5 py-1.5 text-xs font-bold transition cursor-pointer"
-                                title="Отправить SMS должнику"
+                                title="Отправить уведомление должнику"
                               >
                                 <MessageSquare className="h-3.5 w-3.5" />
-                                <span>SMS</span>
+                                <span>Уведомление</span>
                               </button>
                             </>
                           )}

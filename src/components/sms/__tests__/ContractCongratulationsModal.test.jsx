@@ -8,7 +8,7 @@ vi.mock('../../../api/client', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 async function open() {
   api.get.mockResolvedValue({ data: { events: [{ id: 32, deal_id: 51, event_type: 'CONTRACT_CREATED' }] } });
-  api.post.mockResolvedValue({ success: true, data: { event: { id: 32, status: 'AWAITING_CONFIRMATION' }, text: 'Поздравляем, клиент!', previewHash: 'server-hash', isApplicable: true } });
+  api.post.mockResolvedValue({ success: true, data: { event: { id: 32, status: 'AWAITING_CONFIRMATION' }, phone: '+992900000001', text: 'Поздравляем, клиент!', previewHash: 'server-hash', isApplicable: true } });
   render(<ContractCongratulationsModal />);
   await act(async () => window.dispatchEvent(new CustomEvent('tozon:contract-signed', { detail: { id: 51, contract_number: '0051' } })));
   await screen.findByText('Поздравляем, клиент!');

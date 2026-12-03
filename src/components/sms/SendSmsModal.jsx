@@ -1,20 +1,8 @@
+import ManualMessengerActions from './ManualMessengerActions.jsx';
+import { notificationChannels } from './messengerLinks.js';
 import React, { useState, useEffect, useRef } from 'react';
 import { api } from '../../api/client';
 import { X, Send, MessageSquare, AlertCircle, CheckCircle, Sparkles } from 'lucide-react';
-
-function formatPhoneDisplay(rawPhone) {
-  if (!rawPhone || typeof rawPhone !== 'string') return 'Номер отсутствует';
-  let cleaned = rawPhone.trim().replace(/[\s\-\(\)\.]/g, '');
-  if (cleaned.startsWith('00992')) cleaned = '+' + cleaned.slice(2);
-  else if (cleaned.startsWith('8992')) cleaned = '+' + cleaned.slice(1);
-  if (!cleaned.startsWith('+')) {
-    const digitsOnly = cleaned.replace(/\D/g, '');
-    if (digitsOnly.length === 9) cleaned = '+992' + digitsOnly;
-    else if (digitsOnly.length === 12 && digitsOnly.startsWith('992')) cleaned = '+' + digitsOnly;
-    else cleaned = '+' + digitsOnly;
-  }
-  return cleaned;
-}
 
 // Built-in fallback templates by context
 const CONTEXT_TEMPLATES = {
@@ -42,7 +30,7 @@ const CONTEXT_MAPPING = {
   debtor: ['DEBTOR_REMINDER']
 };
 
-export function SendSmsModal({ isOpen, onClose, client, context = 'lead', onSuccess }) {
+export function SendSmsModal({ isOpen, onClose, client, context = 'lead', onSuccess, onManualLogged }) {
   const [text, setText] = useState('');
   const [language, setLanguage] = useState('tj');
   const [templates, setTemplates] = useState([]);
@@ -60,9 +48,10 @@ export function SendSmsModal({ isOpen, onClose, client, context = 'lead', onSucc
   const previewSeqRef = useRef(0);
 
   const targetPhone = client?.phone || client?.secondary_phone || manualPhone;
-  const displayPhone = formatPhoneDisplay(targetPhone);
+  const channels = notificationChannels(targetPhone);
+  const displayPhone = channels.phone || targetPhone || 'Номер отсутствует';
 
-  const clientId = client?.id || client?.clientId || client?.lead_id || null;
+  const clientId = client?.lead_id || client?.clientId || client?.id || null;
   const dealId = client?.deal_id || client?.dealId || null;
   const taskId = client?.task_id || client?.taskId || client?.meeting_id || client?.meetingId || null;
 
@@ -227,7 +216,7 @@ export function SendSmsModal({ isOpen, onClose, client, context = 'lead', onSucc
 
   const handleSend = async (e) => {
     e.preventDefault();
-    if (isSending || hasUnresolvedPlaceholder) return; // Prevent double submission / invalid placeholder
+    if (!channels.payom || isSending || hasUnresolvedPlaceholder) return; // Prevent double submission / invalid placeholder
     if (!text.trim()) {
       setError('Введите текст сообщения');
       return;
@@ -239,7 +228,7 @@ export function SendSmsModal({ isOpen, onClose, client, context = 'lead', onSucc
 
     try {
       const res = await api.post('/sms/send', {
-        clientId: client.id || client.clientId || client.lead_id || null,
+        clientId,
         phone: displayPhone,
         text: text.trim(),
         dealId: client.deal_id || client.dealId || null,
@@ -420,6 +409,7 @@ export function SendSmsModal({ isOpen, onClose, client, context = 'lead', onSucc
             </div>
           )}
 
+          {!successResult && <ManualMessengerActions clientId={clientId} dealId={dealId} language={language} onLogged={onManualLogged} phone={channels.phone} text={text} disabled={isSending || isPreviewLoading || hasUnresolvedPlaceholder} />}
           {/* Footer Actions */}
           <div className="flex items-center justify-end space-x-3 pt-2">
             <button
@@ -430,7 +420,7 @@ export function SendSmsModal({ isOpen, onClose, client, context = 'lead', onSucc
             >
               Отмена
             </button>
-            <button
+            {channels.payom && <button
               type="submit"
               disabled={isSending || isPreviewLoading || !text.trim() || hasUnresolvedPlaceholder}
               className="flex items-center gap-2 px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition-colors shadow-lg shadow-blue-600/20 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
@@ -445,7 +435,7 @@ export function SendSmsModal({ isOpen, onClose, client, context = 'lead', onSucc
                   <span>Отправить SMS</span>
                 </>
               )}
-            </button>
+            </button>}
           </div>
 
         </form>

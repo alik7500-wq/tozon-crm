@@ -1,3 +1,4 @@
+import ManualNotificationHistory from '../../components/sms/ManualNotificationHistory.jsx';
 import {formatMeasure} from '../../utils/numberDisplay';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -319,7 +320,7 @@ export const ClientDetailModal = ({ isOpen, onClose, client, onClientUpdated, on
                   type="button"
                   onClick={() => setIsSmsModalOpen(true)}
                   className="flex items-center gap-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 px-3 py-1.5 text-xs font-bold text-white transition shadow-xs cursor-pointer"
-                  title="Отправить SMS сообщение"
+                  title="Подготовить уведомление"
                 >
                   <MessageSquare className="h-3.5 w-3.5" />
                   <span>SMS</span>
@@ -387,7 +388,7 @@ export const ClientDetailModal = ({ isOpen, onClose, client, onClientUpdated, on
               }`}
             >
               <MessageSquare className="h-4 w-4" />
-              <span>SMS история</span>
+              <span>История уведомлений</span>
               <span
                 className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
                   activeTab === 'SMS' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
@@ -742,7 +743,7 @@ export const ClientDetailModal = ({ isOpen, onClose, client, onClientUpdated, on
                   <div>
                     <h4 className="text-sm font-bold flex items-center gap-2">
                       <MessageSquare className="h-4 w-4 text-purple-400" />
-                      <span>SMS коммуникация клиента</span>
+                      <span>Уведомления клиента</span>
                     </h4>
                     <p className="text-xs text-slate-400 mt-0.5">
                       Получатель: {client.phone || 'Не указан'} • Статусы отправок Payom.tj
@@ -753,10 +754,11 @@ export const ClientDetailModal = ({ isOpen, onClose, client, onClientUpdated, on
                     className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
                   >
                     <Send className="h-3.5 w-3.5" />
-                    <span>Отправить SMS</span>
+                    <span>Подготовить уведомление</span>
                   </button>
                 </div>
 
+                <ManualNotificationHistory key={client.lead_id || client.id} clientId={client.lead_id || client.id} refreshTrigger={smsRefreshTrigger} />
                 <div className="rounded-2xl border border-slate-200 bg-slate-900 p-4 shadow-inner">
                   <SmsHistoryTable
                     clientId={client.lead_id || client.id}
@@ -823,6 +825,7 @@ export const ClientDetailModal = ({ isOpen, onClose, client, onClientUpdated, on
             deal_id: client.deal_id
           }}
           context="client"
+          onManualLogged={() => setSmsRefreshTrigger(prev => prev + 1)}
           onSuccess={() => {
             setSmsRefreshTrigger((prev) => prev + 1);
             if (onClientUpdated) onClientUpdated();

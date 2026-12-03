@@ -45,6 +45,19 @@ export const UsersPage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUserId, setEditingUserId] = useState(null); // null = create new, number = editing existing
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [projects, setProjects] = useState([]);
+  const [projectLoadError, setProjectLoadError] = useState(false);
+
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const controller = new AbortController();
+    setProjectLoadError(false);
+    api.get('/projects', { signal: controller.signal })
+      .then(response => setProjects(response.data?.projects ?? []))
+      .catch(() => { if (!controller.signal.aborted) setProjectLoadError(true); });
+    return () => controller.abort();
+  }, [isModalOpen]);
+
 
   const [formData, setFormData] = useState({
     name: '',
@@ -182,8 +195,8 @@ export const UsersPage = () => {
         : [...new Set([...current, ACCESS_PROFILE, ...keys])] };
     });
   };
-  const selectAllPermissions = () => setFormData(prev => ({ ...prev, permissions: [ACCESS_PROFILE, ...ALL_PERMISSIONS, ...(prev.permissions || []).filter(k => k === 'finance.restricted' || k === GRANULAR_ACCESS_PROFILE)] }));
-  const clearAllPermissions = () => setFormData(prev => ({ ...prev, permissions: [ACCESS_PROFILE, ...(prev.permissions || []).filter(k => k === 'finance.restricted' || k === GRANULAR_ACCESS_PROFILE)] }));
+  const selectAllPermissions = () => setFormData(prev => ({ ...prev, permissions: [ACCESS_PROFILE, ...ALL_PERMISSIONS, ...(prev.permissions || []).filter(k => k === 'finance.restricted' || k === GRANULAR_ACCESS_PROFILE || k.startsWith('sms.project.'))] }));
+  const clearAllPermissions = () => setFormData(prev => ({ ...prev, permissions: [ACCESS_PROFILE, ...(prev.permissions || []).filter(k => k === 'finance.restricted' || k === GRANULAR_ACCESS_PROFILE || k.startsWith('sms.project.'))] }));
 
   const getRoleBadge = (role) => {
     const found = roles.find(r => r.code === role);
@@ -645,6 +658,29 @@ export const UsersPage = () => {
                   <span><strong>Включить отдельные ограничения функций для этого сотрудника.</strong> При включении доступ к новым функциям определяется галочками ниже. Без галочки действуют прежние права. Перед сохранением проверьте разрешения сотрудника.</span>
                 </label>
                 {formData.role === 'ADMIN' && <p className="text-xs text-amber-700">Администратор имеет полный доступ. Для ограничения прав выберите другую роль.</p>}
+                {!['ADMIN', 'DIRECTOR'].includes(formData.role) && (
+                  <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 text-xs">
+                    <legend className="px-1 font-bold">ЖК для уведомлений WhatsApp и Telegram</legend>
+                    <p>Доступ к журналу и отправке также зависит от разрешений раздела уведомлений.</p>
+                    {projectLoadError && <p role="alert">Список ЖК недоступен.</p>}
+                    {projects.map(project => {
+                      const permission = `sms.project.${project.id}`;
+                      return <label key={project.id} className="flex items-center gap-2">
+                        <input type="checkbox" checked={formData.permissions.includes(permission)}
+                          onChange={event => {
+                            const checked = event.target.checked;
+                            setFormData(previous => ({
+                              ...previous,
+                              permissions: checked
+                                ? [...previous.permissions, permission]
+                                : previous.permissions.filter(key => key !== permission)
+                            }));
+                          }} />
+                        {project.name}
+                      </label>;
+                    })}
+                  </fieldset>
+                )}
                 {/* Permission Groups Grid */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {PERMISSION_GROUPS.map((group) => {

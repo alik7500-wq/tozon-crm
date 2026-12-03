@@ -1,3 +1,5 @@
+import ManualMessengerActions from '../../components/sms/ManualMessengerActions.jsx';
+import { notificationChannels } from '../../components/sms/messengerLinks.js';
 import { getUnitTitle } from '../../utils/unitKind';
 import React, { useState, useEffect } from 'react';
 import { api } from '../../api/client';
@@ -63,6 +65,7 @@ export const PaymentRecordModal = ({
 
   // SMS Confirmation State (Post-Commit)
   const [smsPreviewText, setSmsPreviewText] = useState('');
+  const [smsRecipientPhone, setSmsRecipientPhone] = useState(null);
   const [smsLanguage, setSmsLanguage] = useState('tj');
   const [smsPreviewLoading, setSmsPreviewLoading] = useState(false);
   const [smsPreviewError, setSmsPreviewError] = useState('');
@@ -142,6 +145,7 @@ export const PaymentRecordModal = ({
     let cancelled = false;
     if (paymentReport && paymentReport.payment && deal) {
       setSmsPreviewText('');
+      setSmsRecipientPhone(null);
       setSmsPreviewLoading(true);
       setSmsPreviewError('');
       setSmsSentSuccess(false);
@@ -156,6 +160,7 @@ export const PaymentRecordModal = ({
       })
       .then(res => {
         if (cancelled) return;
+        setSmsRecipientPhone(res.data?.data?.phone || res.data?.phone || res.phone || null);
         const textRes = res.data?.data?.text || res.data?.text || res.text;
         if (textRes) {
           setSmsPreviewText(textRes);
@@ -175,7 +180,7 @@ export const PaymentRecordModal = ({
   }, [paymentReport, deal, smsLanguage]);
 
   const handleSendSmsConfirmation = async () => {
-    if (!paymentReport || !paymentReport.payment || !deal) return;
+    if (!paymentReport || !paymentReport.payment || !deal || !notificationChannels(smsRecipientPhone).payom || smsPreviewLoading || smsPreviewError || !smsPreviewText) return;
     setSmsSendLoading(true);
     setSmsSendError('');
 
@@ -327,8 +332,9 @@ export const PaymentRecordModal = ({
                   </div>
                 )}
 
+                <ManualMessengerActions clientId={deal?.lead_id} dealId={deal?.id} language={smsLanguage} phone={smsRecipientPhone} text={smsPreviewText} disabled={smsSendLoading || smsPreviewLoading || Boolean(smsPreviewError)} />
                 <div className="flex items-center gap-2 pt-1">
-                  <button
+                  {notificationChannels(smsRecipientPhone).payom && <button
                     type="button"
                     onClick={handleSendSmsConfirmation}
                     disabled={smsSendLoading || smsPreviewLoading || Boolean(smsPreviewError) || !smsPreviewText}
@@ -336,7 +342,7 @@ export const PaymentRecordModal = ({
                   >
                     <Send className="h-3.5 w-3.5" />
                     <span>{smsSendLoading ? 'Отправка...' : 'Отправить SMS'}</span>
-                  </button>
+                  </button>}
                 </div>
               </>
             )}
