@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { visual3dApi } from '../services/visual3dApi';
-import { supabase } from '../../../api/supabaseClient';
 
 export function useScene3D(projectId) {
   const [scenes, setScenes] = useState([]);
@@ -84,60 +83,36 @@ export function useScene3D(projectId) {
     }
   }, [activeSceneId]);
 
-  // -------------------------------------------------------------
-  // SUPABASE REALTIME INTEGRATION (Scoped to current project units)
-  // -------------------------------------------------------------
+  // Refresh only the open scene through the authenticated CRM API.
   useEffect(() => {
     if (!projectId || !activeSceneId) return;
+    let disposed = false;
+    let timer;
+    const controller = new AbortController();
 
-    const channelName = `realtime-3d-units-${projectId}-${activeSceneId}`;
-    
-    const channel = supabase
-      .channel(channelName)
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'units',
-        },
-        (payload) => {
-          const updatedUnit = payload.new;
-          if (!updatedUnit) return;
-
-          // Check if this updated unit belongs to our mapped entities
-          setEntities((prevEntities) => {
-            let changed = false;
-            const nextEntities = prevEntities.map((ent) => {
-              if (ent.entity_type === 'UNIT' && ent.entity_id === updatedUnit.id) {
-                changed = true;
-                return {
-                  ...ent,
-                  unit: {
-                    ...(ent.unit || {}),
-                    status: updatedUnit.status,
-                    total_price_minor: updatedUnit.manual_total_price_minor || updatedUnit.price_per_m2_minor * (updatedUnit.area_m2_x100 / 100),
-                    price_per_m2_minor: updatedUnit.price_per_m2_minor,
-                    block_reason: updatedUnit.block_reason
-                  }
-                };
-              }
-              return ent;
-            });
-
-            return changed ? nextEntities : prevEntities;
-          });
+    async function poll() {
+      if (document.visibilityState !== 'hidden') {
+        try {
+          const data = await visual3dApi.getSceneEntities(activeSceneId, { signal: controller.signal });
+          if (!disposed) {
+            setEntities(data);
+            setError(null);
+          }
+        } catch (err) {
+          if (!disposed) {
+            setEntities([]);
+            setError(err.message || 'Не удалось обновить данные 3D-сцены');
+          }
         }
-      )
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          // Connected cleanly
-        }
-      });
+      }
+      if (!disposed) timer = setTimeout(poll, 15000);
+    }
 
-    // Cleanup subscription cleanly on unmount or scene change
+    timer = setTimeout(poll, 15000);
     return () => {
-      supabase.removeChannel(channel);
+      disposed = true;
+      clearTimeout(timer);
+      controller.abort();
     };
   }, [projectId, activeSceneId]);
 
