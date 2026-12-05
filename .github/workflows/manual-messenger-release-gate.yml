@@ -1,0 +1,24 @@
+name: Manual messenger frontend release gate
+on:
+  pull_request:
+    paths:
+      - 'src/components/sms/**'
+      - 'src/api/client.js'
+      - 'src/api/__tests__/client.test.js'
+      - 'src/features/crm/ClientDetailModal.jsx'
+      - '.github/workflows/manual-messenger-release-gate.yml'
+  push:
+    branches:
+      - feat/manual-messenger-notifications
+jobs:
+  manual-messenger:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run src/api/__tests__/client.test.js src/components/sms/__tests__/ManualMessengerActions.test.jsx src/components/sms/__tests__/ManualNotificationHistory.test.jsx src/components/sms/__tests__/messengerLinks.test.js
+      - run: npm run build

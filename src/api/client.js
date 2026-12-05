@@ -53,8 +53,15 @@ api.interceptors.response.use(
       normalized.response = { status: error.response?.status, data: { code } };
       return Promise.reject(normalized);
     }
-    const message = error.response?.data?.message || error.message || 'Произошла ошибка при выполнении запроса';
-    return Promise.reject(new Error(message));
+    const { response } = error;
+    const message = response?.data?.message || response?.data?.error?.message ||
+      error.message || 'Произошла ошибка при выполнении запроса';
+    const normalized = new Error(message);
+    if (response) {
+      normalized.status = response.status;
+      normalized.response = { status: response.status, data: response.data };
+    }
+    return Promise.reject(normalized);
   }
 );
 

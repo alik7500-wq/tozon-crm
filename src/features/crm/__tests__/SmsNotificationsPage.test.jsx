@@ -197,6 +197,7 @@ describe('SmsNotificationsPage Manager UX Hotfix Tests', () => {
               }
             },
             isApplicable: true,
+            phone: '+992900000001',
             text: 'Здравствуйте! Напоминаем об очередной оплате по договору №0004 в размере 630 USD до 03.10.2026. TOZON-PLAZA.',
             characterCount: 115,
             smsSegments: 2,
