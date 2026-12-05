@@ -29,7 +29,7 @@ export default function ManualNotificationHistory({ clientId, refreshTrigger }) 
       });
       setRevision(value => value + 1);
     } catch (cause) {
-      setError(cause?.response?.status === 404
+      setError((cause?.response?.status ?? cause?.status) === 404
         ? 'Подтверждать отправку может только сотрудник, подготовивший уведомление.'
         : 'Подтверждение не сохранено. Повторите попытку.');
     } finally {
