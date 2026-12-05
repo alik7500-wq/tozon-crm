@@ -25,7 +25,14 @@ export const PaymentReceiptPrintModal = ({ payment, deal, onClose, initialLang =
   const pkoFormRef = useRef(null);
   const [lang, setLang] = useState(initialLang);
   const [printHalf, setPrintHalf] = useState('TOP');
-  const [asyncDeal, setAsyncDeal] = useState(deal || payment?.deal || null);
+  const [loadedDeal, setLoadedDeal] = useState(null);
+  const suppliedDeal = deal || payment?.deal;
+  const targetDealId = suppliedDeal?.id || payment?.deal_id || payment?.dealId;
+  const requiresDealDetails = Boolean(targetDealId && (
+    !(suppliedDeal?.building_name || suppliedDeal?.units?.floors?.sections?.buildings?.name) ||
+    !(suppliedDeal?.unit_number ?? suppliedDeal?.units?.unit_number)
+  ));
+  const loadingDealDetails = requiresDealDetails && loadedDeal?.id !== targetDealId;
 
   const { requestClose } = useModalDismiss({
     isOpen: Boolean(payment),
@@ -40,31 +47,26 @@ export const PaymentReceiptPrintModal = ({ payment, deal, onClose, initialLang =
   }, []);
 
   useEffect(() => {
-    if (deal) {
-      setAsyncDeal(deal);
-      return;
-    }
-    if (payment?.deal) {
-      setAsyncDeal(payment.deal);
-      return;
-    }
-    const targetDealId = payment?.deal_id || payment?.dealId;
-    if (targetDealId) {
-      api.get(`/deals/${targetDealId}`)
-        .then(res => {
-          const d = res?.data?.deal || res?.data || res;
-          if (d) setAsyncDeal(d);
-        })
-        .catch(err => console.warn('Could not load deal for receipt:', err));
-    }
-  }, [deal, payment]);
+    if (!requiresDealDetails) return;
+    let active = true;
+    api.get(`/deals/${targetDealId}`)
+      .then(res => {
+        const details = res?.data?.deal || res?.data || res;
+        if (active) setLoadedDeal({ id: targetDealId, details });
+      })
+      .catch(err => {
+        if (!active) return;
+        console.warn('Could not load deal for receipt:', err);
+        setLoadedDeal({ id: targetDealId, details: null });
+      });
+    return () => { active = false; };
+  }, [requiresDealDetails, targetDealId]);
 
   useEffect(() => {
     const fitHalfPage = () => {
       const form = pkoFormRef.current;
       if (!form) return;
       form.style.zoom = '1';
-      form.style.width = '100%';
       // Reserve 4 mm above the A4 midpoint cutting line.
       const availableHeight = 132.5 * 96 / 25.4;
       for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -73,13 +75,11 @@ export const PaymentReceiptPrintModal = ({ payment, deal, onClose, initialLang =
         if (height <= availableHeight) break;
         const zoom = currentZoom * availableHeight / height;
         form.style.zoom = String(zoom);
-        form.style.width = `${100 / zoom}%`;
       }
     };
     const resetFit = () => {
       if (pkoFormRef.current) {
         pkoFormRef.current.style.zoom = '';
-        pkoFormRef.current.style.width = '';
       }
     };
     window.addEventListener('beforeprint', fitHalfPage);
@@ -92,7 +92,9 @@ export const PaymentReceiptPrintModal = ({ payment, deal, onClose, initialLang =
 
   if (!payment) return null;
 
-  const activeDeal = deal || asyncDeal || payment?.deal || null;
+  const activeDeal = requiresDealDetails && loadedDeal?.id === targetDealId && loadedDeal.details
+    ? { ...suppliedDeal, ...loadedDeal.details }
+    : suppliedDeal || null;
 
   const handlePrint = () => {
     window.print();
@@ -298,9 +300,17 @@ export const PaymentReceiptPrintModal = ({ payment, deal, onClose, initialLang =
               padding: 2mm 0 4mm !important;
               break-inside: avoid;
             }
-            .pko-half-page .pko-form { break-inside: avoid; overflow: visible; }
+            .pko-half-page .pko-form {
+              display: grid;
+              grid-template-columns: minmax(0, 63fr) minmax(0, 37fr);
+              box-sizing: border-box;
+              width: 100%;
+              max-width: 100%;
+              break-inside: avoid;
+              overflow: visible;
+            }
             .pko-half-page #print-section.pko-bottom-slot { padding-top: 142.5mm !important; }
-            .pko-half-page .pko-form > div:not(.absolute) { padding: 3mm; min-width: 0; }
+            .pko-half-page .pko-form > div:not(.absolute) { padding: 3mm; width: auto; min-width: 0; overflow-wrap: anywhere; }
             .pko-half-page .pko-form .space-y-3 > :not(:last-child) { margin-bottom: 2mm; }
             .pko-half-page .pko-form .space-y-2\\.5 > :not(:last-child) { margin-bottom: 1.5mm; }
             .pko-half-page .pko-form table { break-inside: avoid !important; }
@@ -367,7 +377,8 @@ export const PaymentReceiptPrintModal = ({ payment, deal, onClose, initialLang =
             <button
               type="button"
               onClick={handlePrint}
-              className="flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-5 py-1.5 text-xs font-bold text-white shadow-md transition cursor-pointer"
+              disabled={loadingDealDetails}
+              className="flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-5 py-1.5 text-xs font-bold text-white shadow-md transition cursor-pointer disabled:opacity-50"
             >
               <Printer className="h-4 w-4" />
               <span>{isTJ ? 'Чоп кардан' : 'Печать'}</span>
@@ -584,11 +595,17 @@ export const PaymentReceiptPrintModal = ({ payment, deal, onClose, initialLang =
               </div>
 
               {/* Total amount summary */}
-              <div className="flex items-center justify-between text-xs font-bold pt-0.5">
+              <div className="flex items-start justify-between gap-2 text-xs font-bold pt-0.5">
                 <span>{isTJ ? 'Маблағ' : 'Сумма'}</span>
-                <span className="font-sans text-sm font-black underline">
-                  {amountFormatted}
-                </span>
+                <div className="min-w-0 text-right font-sans">
+                  <span className="text-sm font-black underline">{amountFormatted}</span>
+                  {hasValidExchangeData && (
+                    <div className="mt-0.5 text-[10px] font-medium leading-tight">
+                      <div>{isTJ ? 'Қурб' : 'Курс'}: {rateFormatted}</div>
+                      <div className="font-bold">{amountUsdFormatted}</div>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Date Table */}

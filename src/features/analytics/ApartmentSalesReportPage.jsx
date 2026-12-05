@@ -169,16 +169,16 @@ function renderSourceSubRows({ sourceBreakdown, activeTableTab, keyPrefix, testI
 
         {(activeTableTab === 'INVENTORY' || activeTableTab === 'COMMISSIONS') && (
           <>
-            <td className="py-2 px-3 text-right text-slate-400">—</td>
-            <td className="py-2 px-3 text-right text-slate-400">—</td>
-            <td className="py-2 px-3 text-right text-slate-400">—</td>
+            <td className="py-2 px-3 text-right">{sub.salesSource === 'DIRECT' ? sub.soldCount ?? 0 : 0}</td>
+            <td className="py-2 px-3 text-right">{sub.salesSource === 'MARKETER' ? sub.soldCount ?? 0 : 0}</td>
+            <td className="py-2 px-3 text-right">{sub.salesSource === 'UNSPECIFIED' ? sub.soldCount ?? 0 : 0}</td>
           </>
         )}
 
         {(activeTableTab === 'ALL' || activeTableTab === 'INVENTORY') && (
           <>
             <td className="py-2 px-3.5 text-right text-slate-400">—</td>
-            <td className="py-2 px-3.5 text-right text-slate-400">—</td>
+            <td className="py-2 px-3.5 text-right whitespace-nowrap text-slate-800">{sub.soldAreaM2 == null ? '—' : (n => n.toLocaleString('ru-RU'))(sub.soldAreaM2)}</td>
           </>
         )}
 
@@ -194,28 +194,28 @@ function renderSourceSubRows({ sourceBreakdown, activeTableTab, keyPrefix, testI
 
         {activeTableTab === 'COMMISSIONS' && (
           <>
-            <td className="py-2 px-3.5 text-right text-slate-400">—</td>
-            <td className="py-2 px-3.5 text-right text-slate-400">—</td>
-            <td className="py-2 px-3.5 text-right text-slate-400">—</td>
-            <td className="py-2 px-3.5 text-right text-slate-400">—</td>
-            <td className="py-2 px-3.5 text-right text-slate-400">—</td>
-            <td className="py-2 px-3.5 text-right text-slate-400">—</td>
+            <td className="py-2 px-3.5 text-right">{formatMoneyUsd(sub.salesSource === 'DIRECT' ? sub.salesAmountUsd : 0)}</td>
+            <td className="py-2 px-3.5 text-right">{formatMoneyUsd(sub.salesSource === 'MARKETER' ? sub.salesAmountUsd : 0)}</td>
+            <td className="py-2 px-3.5 text-right whitespace-nowrap text-slate-800">{sub.calculatedCommissionUsd == null ? '—' : formatMoneyUsd(sub.calculatedCommissionUsd)}</td>
+            <td className="py-2 px-3.5 text-right whitespace-nowrap text-slate-800">{sub.approvedCommissionUsd == null ? '—' : formatMoneyUsd(sub.approvedCommissionUsd)}</td>
+            <td className="py-2 px-3.5 text-right whitespace-nowrap text-slate-800">{sub.paidCommissionUsd == null ? '—' : formatMoneyUsd(sub.paidCommissionUsd)}</td>
+            <td className="py-2 px-3.5 text-right whitespace-nowrap text-slate-800">{sub.remainingCommissionUsd == null ? '—' : formatMoneyUsd(sub.remainingCommissionUsd)}</td>
           </>
         )}
 
         {activeTableTab === 'FINANCE' && (
           <>
-            <td className="py-2 px-3.5 text-right text-slate-400">—</td>
-            <td className="py-2 px-3.5 text-right text-slate-400">—</td>
+            <td className="py-2 px-3.5 text-right whitespace-nowrap text-slate-800">{sub.paidCashUsd == null ? '—' : formatMoneyUsd(sub.paidCashUsd)}</td>
+            <td className="py-2 px-3.5 text-right whitespace-nowrap text-slate-800">{sub.paidBarterUsd == null ? '—' : formatMoneyUsd(sub.paidBarterUsd)}</td>
           </>
         )}
 
         {(activeTableTab === 'ALL' || activeTableTab === 'FINANCE') && (
           <>
-            <td className="py-2 px-3.5 text-right text-slate-400">—</td>
-            <td className="py-2 px-3 text-right text-slate-400">—</td>
-            <td className="py-2 px-3.5 text-right text-slate-400">—</td>
-            <td className="py-2 px-3.5 text-right text-slate-400">—</td>
+            <td className="py-2 px-3.5 text-right whitespace-nowrap text-emerald-700">{sub.totalSettledUsd == null ? '—' : formatMoneyUsd(sub.totalSettledUsd)}</td>
+            <td className="py-2 px-3.5 text-right whitespace-nowrap text-emerald-700">{sub.paidPercent == null ? '—' : formatPercent(sub.paidPercent)}</td>
+            <td className="py-2 px-3.5 text-right whitespace-nowrap text-amber-800">{sub.remainingDebtUsd == null ? '—' : formatMoneyUsd(sub.remainingDebtUsd)}</td>
+            <td className="py-2 px-3.5 text-right whitespace-nowrap text-amber-800">{sub.debtPercent == null ? '—' : formatPercent(sub.debtPercent)}</td>
           </>
         )}
       </tr>
@@ -1150,6 +1150,11 @@ export const ApartmentSalesReportPage = () => {
                             <div className="text-[10px] text-slate-600 mt-0.5">
                               Покрытие ПВ (расчётно): <span className="font-semibold text-sky-800">{formatMoneyUsd(sub.paidDownPaymentUsd)}</span> ({formatPercent(sub.paidDownPaymentPercent)})
                             </div>
+                            {sub.totalSettledUsd != null && (
+                              <div className="text-[10px] text-slate-600 mt-0.5">
+                                Получено: {formatMoneyUsd(sub.totalSettledUsd)} · Остаток долга: {formatMoneyUsd(sub.remainingDebtUsd)}
+                              </div>
+                            )}
                           </div>
                         );
                       })}

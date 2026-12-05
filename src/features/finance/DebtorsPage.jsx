@@ -31,12 +31,12 @@ export const DebtorsPage = () => {
   const fetchDebtors = async () => {
     try {
       setIsLoading(true);
-      const res = await api.get('/deals');
+      const res = await api.get('/deals', { params: { status: 'SIGNED', paymentType: 'INSTALLMENT' } });
       const list = res.data?.deals || res.deals || [];
       const debtorDeals = list.filter((d) => {
         const total = d.final_price_minor || 0;
         const paid = d.paid_amount_minor ?? d.total_paid_minor ?? 0;
-        return total > paid && d.payment_type === 'INSTALLMENT';
+        return d.status === 'SIGNED' && d.payment_type === 'INSTALLMENT' && total > paid;
       });
       setDeals(debtorDeals);
     } catch (err) {

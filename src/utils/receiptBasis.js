@@ -74,9 +74,20 @@ export const getPkoBasisText = ({ payment = {}, deal = null, lang = 'TJ', defaul
 
     const dealDateFormatted = formatReceiptDate(rawDealDate, defaultDateStr);
 
+    const building = String(deal?.building_name || deal?.units?.floors?.sections?.buildings?.name || '').trim();
+    const block = building.replace(/^блок(?:\s+|[-:№]+\s*)/i, '');
+    const unit = String(deal?.unit_number ?? deal?.units?.unit_number ?? '').trim();
+    const kind = deal?.unit_kind || deal?.units?.unit_kind || 'APARTMENT';
+    const unitLabel = {
+      PARKING: isTJ ? 'ҷойи таваққуфгоҳ' : 'машино-место',
+      COMMERCIAL: isTJ ? 'бинои тиҷоратӣ' : 'помещение'
+    }[kind] || (isTJ ? 'ҳуҷра' : 'квартира');
+    const property = [block && `Блок ${block}`, unit && `${unitLabel} № ${unit}`].filter(Boolean);
+    const suffix = property.length ? `, ${property.join(', ')}` : '';
+
     return isTJ
-      ? `Пардохти маблағи ҳиссагузорӣ дар асоси шартномаи № ${dealContractNum} аз ${dealDateFormatted} сол`
-      : `Оплата паевого взноса по договору № ${dealContractNum} от ${dealDateFormatted} г.`;
+      ? `Пардохти маблағи ҳиссагузорӣ дар асоси шартномаи № ${dealContractNum} аз ${dealDateFormatted} сол${suffix}`
+      : `Оплата паевого взноса по договору № ${dealContractNum} от ${dealDateFormatted} г.${suffix}`;
   }
 
   // 3. Если договора нет — берем первичное очищенное назначение платежа
