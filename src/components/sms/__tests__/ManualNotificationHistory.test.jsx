@@ -47,3 +47,34 @@ it('does not claim that a failed confirmation was sent', async () => {
   await screen.findByRole('alert');
   expect(screen.getByText(/Отправка не подтверждена/)).toBeTruthy();
 });
+
+it('displays confirmations when the latest 100 original notifications are returned with their matching events', async () => {
+  const originals = Array.from({ length: 100 }, (_, i) => ({
+    id: i + 1, client_id: 8, project_id: 1, created_by: 5,
+    channel: 'TELEGRAM', language: 'tj', phone: '+79000000000',
+    message: `test ${i + 1}`, status: 'LINK_REQUESTED',
+    parent_id: null, created_at: '2026-12-02T12:00:00Z'
+  }));
+  const lateConfirmation = {
+    ...originals[0], id: 250, status: 'MANUALLY_CONFIRMED',
+    parent_id: originals[0].id
+  };
+  api.get.mockResolvedValue({ data: [lateConfirmation, ...originals] });
+  render(<ManualNotificationHistory clientId={8} />);
+  await screen.findByText('test 1');
+  expect(screen.getByText(/Доставка неизвестна/)).toBeTruthy();
+  expect(screen.getAllByText(/Ссылка подготовлена/)).toHaveLength(99);
+});
+
+it('shows a specific access message when the shared API client preserves HTTP 404', async () => {
+  api.get.mockResolvedValue({ data: [{
+    id: 37, channel: 'WHATSAPP', language: 'ru', phone: '+79000000000',
+    message: 'Здравствуйте', status: 'LINK_REQUESTED', parent_id: null,
+    created_at: '2026-12-02T12:00:00Z'
+  }] });
+  api.post.mockRejectedValue({ status: 404, response: { status: 404 } });
+  render(<ManualNotificationHistory clientId={8} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Подтверждаю, что отправил сообщение' }));
+  await screen.findByText(/только сотрудник, подготовивший уведомление/);
+  expect(screen.getByText(/Отправка не подтверждена/)).toBeTruthy();
+});
