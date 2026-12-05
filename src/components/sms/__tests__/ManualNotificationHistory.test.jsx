@@ -62,7 +62,7 @@ it('displays confirmations when the latest 100 original notifications are return
   api.get.mockResolvedValue({ data: [lateConfirmation, ...originals] });
   render(<ManualNotificationHistory clientId={8} />);
   await screen.findByText('test 1');
-  expect(screen.getByText(/Доставка неизвестна/)).toBeTruthy();
+  expect(screen.getAllByText(/Доставка неизвестна/)).toHaveLength(1);
   expect(screen.getAllByText(/Ссылка подготовлена/)).toHaveLength(99);
 });
 
