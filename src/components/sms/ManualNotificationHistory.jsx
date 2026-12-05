@@ -38,7 +38,6 @@ export default function ManualNotificationHistory({ clientId, refreshTrigger }) 
   }
 
   const rows = result?.rows ?? [];
-  const confirmedParents = new Set(rows.filter(row => row.parent_id != null).map(row => String(row.parent_id)));
   return <section className="rounded-2xl border border-slate-200 bg-white p-4">
     <h4 className="mb-3 font-bold">История WhatsApp и Telegram</h4>
     {!result && <p role="status">Загрузка…</p>}
