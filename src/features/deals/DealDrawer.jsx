@@ -1,3 +1,4 @@
+import { PROJECT_CUSTOMER_VIEW } from '../../utils/projectCustomers';
 import { getUnitTitle, getUnitKindLabel } from '../../utils/unitKind';
 import {formatMeasure} from '../../utils/numberDisplay';
 import React, { useState, useEffect } from 'react';
@@ -98,6 +99,7 @@ export const DealDrawer = ({
   isOpen,
   onClose,
   dealId,
+  projectView = false,
   onDealUpdated,
   onOpenContractPrint,
   onEditDeal,
@@ -105,6 +107,7 @@ export const DealDrawer = ({
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
   const [deal, setDeal] = useState(null);
+  const readOnly = Boolean(deal?.project_read_only);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -135,7 +138,7 @@ export const DealDrawer = ({
     setIsLoading(true);
     setError('');
     try {
-      const res = await api.get(`/deals/${dealId}`);
+      const res = await api.get(`/deals/${dealId}`, projectView ? { params: PROJECT_CUSTOMER_VIEW } : undefined);
       setDeal(res.data?.deal || res.deal || null);
     } catch (err) {
       setError(err.message || 'Ошибка загрузки сделки');
@@ -152,7 +155,7 @@ export const DealDrawer = ({
     } else {
       setDeal(null);
     }
-  }, [isOpen, dealId]);
+  }, [isOpen, dealId, projectView]);
 
   const isDirty = (isCancelPromptOpen && Boolean(cancelReason.trim())) || (isExtendPromptOpen && Boolean(newExtendExpiresAt));
 
@@ -407,7 +410,7 @@ export const DealDrawer = ({
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 [&>button]:inline-flex [&>button]:h-10 [&>button]:items-center [&>button]:justify-center [&>button]:whitespace-nowrap [&>button]:px-4 [&>button]:py-0">
-            <BuyerQrButton deal={deal}/>
+            {!readOnly && <BuyerQrButton deal={deal}/>}
             {deal && isAdmin && onEditDeal && (
               <button
                 onClick={() => onEditDeal(deal)}
@@ -419,7 +422,7 @@ export const DealDrawer = ({
               </button>
             )}
 
-            {deal && onOpenContractPrint && (
+            {deal && !readOnly && onOpenContractPrint && (
               <button
                 onClick={() => onOpenContractPrint(deal)}
                 className="flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-xs transition cursor-pointer"
@@ -465,7 +468,7 @@ export const DealDrawer = ({
               </div>
 
               <div className="flex items-center gap-2">
-                {deal.status === 'RESERVED' && (
+                {!readOnly && deal.status === 'RESERVED' && (
                   <>
                     <button
                       onClick={handleSignDeal}
@@ -485,7 +488,7 @@ export const DealDrawer = ({
                   </>
                 )}
 
-                {deal.status !== 'CANCELLED' && remainingDebt > 0 && (
+                {!readOnly && deal.status !== 'CANCELLED' && remainingDebt > 0 && (
                   <button
                     onClick={() => handleOpenPayment(null)}
                     className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-500 to-cyan-500 px-4 py-2 text-xs font-bold text-white shadow-md hover:from-blue-600 hover:to-cyan-600 transition cursor-pointer"
@@ -495,7 +498,7 @@ export const DealDrawer = ({
                   </button>
                 )}
 
-                {deal.status === 'RESERVED' && (deal.paid_amount_minor || 0) === 0 && (
+                {!readOnly && deal.status === 'RESERVED' && (deal.paid_amount_minor || 0) === 0 && (
                   <button
                     onClick={() => setIsCancelPromptOpen(true)}
                     className="rounded-xl bg-slate-800/80 border border-slate-700/80 px-3 py-2 text-xs font-bold text-rose-300 hover:bg-rose-950/50 hover:text-rose-200 transition cursor-pointer"
@@ -517,14 +520,14 @@ export const DealDrawer = ({
             </div>
 
             {/* V3: Sales Source & Marketer Commission Control Block */}
-            <DealSalesSourceBlock
+            {!readOnly && <DealSalesSourceBlock
               mode="deal"
               deal={deal}
               onDealUpdated={(updatedDeal) => {
                 setDeal(updatedDeal);
                 if (onDealUpdated) onDealUpdated(updatedDeal);
               }}
-            />
+            />}
 
             {/* Terminate Contract Modal for ADMIN */}
             {isTerminatePromptOpen && (
@@ -828,16 +831,16 @@ export const DealDrawer = ({
                       <span className="text-slate-500 text-[11px] block">Телефон:</span>
                       <strong className="text-slate-900 flex items-center gap-1">
                         <Phone className="h-3 w-3 text-emerald-600" />
-                        {deal.lead_phone}
+                        {deal.lead_phone && <a href={`tel:${deal.lead_phone}`} className="hover:underline">{deal.lead_phone}</a>}
                       </strong>
                     </div>
-                    <div>
+                    {!readOnly && (<div>
                       <span className="text-slate-500 text-[11px] block">Дата рождения:</span>
                       <span className="text-slate-800 font-medium">{deal.birth_date || 'Не указана'}</span>
-                    </div>
+                    </div>)}
                   </div>
 
-                    <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 space-y-1">
+                    {!readOnly && (<div className="bg-white p-2.5 rounded-xl border border-slate-200/80 space-y-1">
                       <span className="text-[11px] font-bold text-slate-600 block">Паспортные данные:</span>
                       <p className="text-slate-800 text-[11px]">
                         Серия/№: <strong>{deal.passport_series || '—'} {deal.passport_number || '—'}</strong><br />
@@ -847,7 +850,7 @@ export const DealDrawer = ({
                       <p className="text-slate-800 text-[11px]">
                         Прописка: <span>{deal.registration_address || '—'}</span>
                       </p>
-                    </div>
+                    </div>)}
                 </div>
               </div>
 
@@ -989,7 +992,7 @@ export const DealDrawer = ({
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <button
+                    {!readOnly && <button
                       type="button"
                       onClick={() => {
                         const nextState = !isPkoHistoryOpen;
@@ -1006,9 +1009,9 @@ export const DealDrawer = ({
                     >
                       <FileText className="h-3.5 w-3.5" />
                       <span>{isPkoHistoryOpen ? 'Скрыть историю' : 'История поступлений'}</span>
-                    </button>
+                    </button>}
 
-                    {remainingDebt > 0 && (
+                    {!readOnly && remainingDebt > 0 && (
                       <button
                         onClick={() => handleOpenPayment(null)}
                         className="flex items-center gap-1 rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100 border border-blue-200 transition cursor-pointer"
@@ -1084,7 +1087,7 @@ export const DealDrawer = ({
                                   {getScheduleStatusBadge(s.status)}
                                 </td>
                                 <td className="py-2.5 px-3 text-right">
-                                  {remain > 0 ? (
+                                  {remain > 0 ? !readOnly && (
                                     <button
                                       onClick={() => handleOpenPayment(s.id)}
                                       className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer"
@@ -1335,7 +1338,7 @@ export const DealDrawer = ({
                   </p>
                 </div>
 
-                {remainingDebt > 0 && (
+                {!readOnly && remainingDebt > 0 && (
                   <button
                     onClick={() => handleOpenPayment(null)}
                     className="flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 shadow-xs transition cursor-pointer"

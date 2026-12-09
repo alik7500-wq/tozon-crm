@@ -1,6 +1,7 @@
 import React from 'react';
 import { useAuth } from '../features/auth/AuthContext';
 import { hasReadPermission, hasFeatureAccess } from '../utils/permissions';
+import { canReadPaymentCalendar } from '../utils/projectCustomers';
 import { NavLink } from 'react-router-dom';
 import { CreditCard, Calendar, AlertCircle, TrendingUp, TrendingDown, Wallet, Table } from 'lucide-react';
 
@@ -23,7 +24,7 @@ export const FinanceTabs = ({ compact = false, className = '' }) => {
 
   return (
     <div className={`flex flex-wrap items-center gap-1.5 border-b border-slate-200 ${compact ? 'pb-1 mb-1' : 'pb-3 mb-6'} ${className}`}>
-      {tabs.filter(tab => hasFeatureAccess(user, tab.path) && (tab.permissionsAny ? tab.permissionsAny.some(key => hasReadPermission(user, key)) : hasReadPermission(user, tab.permission))).map((tab) => {
+      {tabs.filter(tab => tab.path === '/finance/calendar' ? canReadPaymentCalendar(user) : hasFeatureAccess(user, tab.path) && (tab.permissionsAny ? tab.permissionsAny.some(key => hasReadPermission(user, key)) : hasReadPermission(user, tab.permission))).map((tab) => {
         const Icon = tab.icon;
         return (
           <NavLink

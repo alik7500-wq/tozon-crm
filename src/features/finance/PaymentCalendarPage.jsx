@@ -1,3 +1,5 @@
+import { useAuth } from '../auth/AuthContext';
+import { customerProjectOptions } from '../../utils/projectCustomers';
 import React, { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { financeApi } from '../../api/finance.api';
@@ -23,6 +25,7 @@ import {
 } from 'lucide-react';
 
 export const PaymentCalendarPage = () => {
+  const { user } = useAuth();
   const currentDate = new Date();
   const currentYear = currentDate.getFullYear();
   const currentMonth = currentDate.getMonth() + 1;
@@ -45,7 +48,7 @@ export const PaymentCalendarPage = () => {
   }, []);
 
   const { data: response, isLoading, error: loadError, refetch } = useQuery({
-    queryKey: ['finance-calendar', year, month, statusFilter, projectId, leadId, overdueOnly, next30Days, search],
+    queryKey: ['finance-calendar', user?.id, year, month, statusFilter, projectId, leadId, overdueOnly, next30Days, search],
     queryFn: () => financeApi.getPaymentCalendar({
       year,
       month,
@@ -318,7 +321,7 @@ export const PaymentCalendarPage = () => {
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 outline-none focus:border-blue-500 cursor-pointer"
             >
               <option value="ALL">Все объекты</option>
-              {projectsList.map(p => (
+              {customerProjectOptions(user, projectsList).map(p => (
                 <option key={p.id} value={p.id}>{p.name}</option>
               ))}
             </select>
@@ -521,7 +524,7 @@ export const PaymentCalendarPage = () => {
                       <td className="p-3.5 text-slate-800 font-bold">
                         <div>{item.lead_name}</div>
                         {item.lead_phone && (
-                          <div className="text-[10px] text-slate-400 font-normal">{item.lead_phone}</div>
+                          <a href={`tel:${item.lead_phone}`} onClick={event => event.stopPropagation()} className="text-[10px] text-blue-600 font-normal hover:underline">{item.lead_phone}</a>
                         )}
                       </td>
 
@@ -554,7 +557,7 @@ export const PaymentCalendarPage = () => {
                       {/* Действие */}
                       <td className="p-3.5 text-right pr-5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1.5">
-                          {item.status !== 'PAID' && (
+                          {item.status !== 'PAID' && !item.project_read_only && (
                             <button
                               onClick={() => setSelectedDealForPayment({ id: item.deal_id, currency: item.currency })}
                               className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs transition cursor-pointer flex items-center gap-1"
@@ -588,6 +591,7 @@ export const PaymentCalendarPage = () => {
         isOpen={Boolean(selectedDealIdForDrawer)}
         onClose={() => setSelectedDealIdForDrawer(null)}
         dealId={selectedDealIdForDrawer}
+        projectView
         onDealUpdated={refetch}
       />
 

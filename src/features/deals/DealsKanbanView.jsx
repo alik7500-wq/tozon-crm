@@ -216,7 +216,7 @@ export const DealsKanbanView = ({
                             </button>
                           )}
 
-                          {onOpenContractPrint && (
+                          {!deal.project_read_only && onOpenContractPrint && (
                             <button
                               onClick={() => onOpenContractPrint(deal)}
                               className="rounded p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition cursor-pointer"
@@ -226,7 +226,7 @@ export const DealsKanbanView = ({
                             </button>
                           )}
 
-                          {deal.status !== 'CANCELLED' && remaining > 0 && onOpenPayment && (
+                          {!deal.project_read_only && deal.status !== 'CANCELLED' && remaining > 0 && onOpenPayment && (
                             <button
                               onClick={() => onOpenPayment(deal)}
                               className="rounded p-1 text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
@@ -236,7 +236,7 @@ export const DealsKanbanView = ({
                             </button>
                           )}
 
-                          {deal.status === 'RESERVED' && onSignDeal && (
+                          {!deal.project_read_only && deal.status === 'RESERVED' && onSignDeal && (
                             <button
                               onClick={() => onSignDeal(deal)}
                               className="rounded bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-emerald-700 transition cursor-pointer"

@@ -1,3 +1,5 @@
+import { useAuth } from '../auth/AuthContext';
+import { PROJECT_CUSTOMER_VIEW, customerProjectOptions } from '../../utils/projectCustomers';
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../../api/client';
@@ -29,6 +31,7 @@ import {
 } from 'lucide-react';
 
 export const DealsPage = () => {
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const initialStatus = searchParams.get('status') || 'ALL';
   const initialProject = searchParams.get('projectId') || 'ALL';
@@ -85,7 +88,7 @@ export const DealsPage = () => {
       if (periodFilter !== 'ALL') params.period = periodFilter;
       if (paymentTypeFilter !== 'ALL') params.paymentType = paymentTypeFilter;
 
-      const res = await api.get('/deals', { params });
+      const res = await api.get('/deals', { params: { ...params, ...PROJECT_CUSTOMER_VIEW } });
       setDeals(res.data?.deals || res.deals || []);
     } catch (err) {
       console.error('Error fetching deals:', err);
@@ -96,7 +99,7 @@ export const DealsPage = () => {
 
   const fetchStats = async () => {
     try {
-      const res = await api.get('/deals/stats');
+      const res = await api.get('/deals/stats', { params: PROJECT_CUSTOMER_VIEW });
       setStats(res.data?.stats || res.stats || null);
     } catch (err) {
       console.error('Error fetching stats:', err);
@@ -164,7 +167,7 @@ export const DealsPage = () => {
     const dealId = deal?.id || deal;
     if (!dealId) return;
     try {
-      const res = await api.get(`/deals/${dealId}`);
+      const res = await api.get(`/deals/${dealId}`, { params: PROJECT_CUSTOMER_VIEW });
       const fullDeal = res?.data?.deal || res?.data || res || deal;
       setDealToPrint(fullDeal);
     } catch {
@@ -262,7 +265,7 @@ export const DealsPage = () => {
             </span>
             <div className="flex items-baseline gap-1 mt-0.5">
               <span className="text-xl font-black text-slate-900">
-                {stats ? stats.installment_count : 0}
+                {stats ? stats.installment_plans_count : 0}
               </span>
             </div>
           </div>
@@ -374,7 +377,7 @@ export const DealsPage = () => {
             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 outline-none focus:border-tozon-blue"
           >
             <option value="ALL">Все объекты</option>
-            {projects.map((p) => (
+            {customerProjectOptions(user, projects).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
@@ -491,6 +494,7 @@ export const DealsPage = () => {
           isOpen={!!selectedDealId}
           onClose={() => setSelectedDealId(null)}
           dealId={selectedDealId}
+          projectView
           onDealUpdated={handleDealSavedOrUpdated}
           onOpenContractPrint={handleOpenPrint}
           onEditDeal={(deal) => {

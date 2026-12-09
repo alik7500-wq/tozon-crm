@@ -2,6 +2,7 @@ import React from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import { hasReadPermission, hasFeatureAccess } from '../../utils/permissions';
+import { canReadPaymentCalendar } from '../../utils/projectCustomers';
 
 export const ProtectedRoute = ({ requiredPermission }) => {
   const { user, isLoading } = useAuth();
@@ -27,7 +28,10 @@ export const ProtectedRoute = ({ requiredPermission }) => {
     return <Navigate to="/finance/expenses" replace />;
   }
 
-  if (!hasFeatureAccess(user, pathname) || (requiredPermission && !hasReadPermission(user, requiredPermission))) {
+  const featureAllowed = /^\/finance\/calendar\/?$/.test(pathname)
+    ? canReadPaymentCalendar(user)
+    : hasFeatureAccess(user, pathname);
+  if (!featureAllowed || (requiredPermission && !hasReadPermission(user, requiredPermission))) {
     return <Navigate to="/" replace />;
   }
 

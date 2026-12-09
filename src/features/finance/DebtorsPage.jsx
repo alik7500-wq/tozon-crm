@@ -1,3 +1,4 @@
+import { PROJECT_CUSTOMER_VIEW } from '../../utils/projectCustomers';
 import React, { useState, useEffect } from 'react';
 import { api } from '../../api/client';
 import { DealDrawer } from '../deals/DealDrawer';
@@ -31,12 +32,12 @@ export const DebtorsPage = () => {
   const fetchDebtors = async () => {
     try {
       setIsLoading(true);
-      const res = await api.get('/deals', { params: { status: 'SIGNED', paymentType: 'INSTALLMENT' } });
+      const res = await api.get('/deals', { params: { status: 'SIGNED', ...PROJECT_CUSTOMER_VIEW } });
       const list = res.data?.deals || res.deals || [];
       const debtorDeals = list.filter((d) => {
         const total = d.final_price_minor || 0;
         const paid = d.paid_amount_minor ?? d.total_paid_minor ?? 0;
-        return d.status === 'SIGNED' && d.payment_type === 'INSTALLMENT' && total > paid;
+        return d.status === 'SIGNED' && ['INSTALLMENT', 'PARTIAL_BARTER'].includes(d.payment_type) && total > paid;
       });
       setDeals(debtorDeals);
     } catch (err) {
@@ -269,7 +270,7 @@ export const DebtorsPage = () => {
       )}
 
       {/* Deal Full Details Drawer */}
-      <DealDrawer
+      <DealDrawer projectView
         isOpen={Boolean(selectedDealIdForDrawer)}
         onClose={() => setSelectedDealIdForDrawer(null)}
         dealId={selectedDealIdForDrawer}

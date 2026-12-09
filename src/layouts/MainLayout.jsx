@@ -40,6 +40,7 @@ import {
 } from 'lucide-react';
 
 import { hasReadPermission, hasAnyPermission, hasFeatureAccess } from '../utils/permissions';
+import { canReadPaymentCalendar } from '../utils/projectCustomers';
 import { navGroups } from '../config/navigationRegistry';
 import { GlobalSearch } from '../components/GlobalSearch';
 import { TozonLogo } from '../components/TozonLogo';
@@ -122,7 +123,7 @@ export const MainLayout = () => {
       }
       if (item.type === 'group') {
         const allowedChildren = item.children.filter(
-          (child) => (!child.allowedRoles || child.allowedRoles.includes(user?.role)) && (child.path !== '/instagram/inbox' || ['ADMIN', 'DIRECTOR', 'SALES_MANAGER'].includes(user?.role)) && hasFeatureAccess(user, child.path) && (child.permissionsAny ? child.permissionsAny.some(p=>hasReadPermission(user,p)) : !child.permission || hasReadPermission(user, child.permission))
+          (child) => (!child.allowedRoles || child.allowedRoles.includes(user?.role)) && (child.path !== '/instagram/inbox' || ['ADMIN', 'DIRECTOR', 'SALES_MANAGER'].includes(user?.role)) && (child.path === '/finance/calendar' ? canReadPaymentCalendar(user) : hasFeatureAccess(user, child.path) && (child.permissionsAny ? child.permissionsAny.some(p=>hasReadPermission(user,p)) : !child.permission || hasReadPermission(user, child.permission)))
         );
         if (allowedChildren.length === 0) {
           return null;

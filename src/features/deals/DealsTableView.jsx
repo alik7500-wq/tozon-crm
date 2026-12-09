@@ -242,7 +242,7 @@ export const DealsTableView = ({
                         </button>
                       )}
 
-                      {onOpenContractPrint && (
+                      {!deal.project_read_only && onOpenContractPrint && (
                         <button
                           onClick={() => onOpenContractPrint(deal)}
                           className="rounded-lg p-1.5 text-slate-400 hover:bg-blue-50 hover:text-blue-600 transition cursor-pointer"
@@ -252,7 +252,7 @@ export const DealsTableView = ({
                         </button>
                       )}
 
-                      {deal.status !== 'CANCELLED' && remaining > 0 && onOpenPayment && (
+                      {!deal.project_read_only && deal.status !== 'CANCELLED' && remaining > 0 && onOpenPayment && (
                         <button
                           onClick={() => onOpenPayment(deal)}
                           className="rounded-lg p-1.5 text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
@@ -262,7 +262,7 @@ export const DealsTableView = ({
                         </button>
                       )}
 
-                      {deal.status === 'RESERVED' && onSignDeal && (
+                      {!deal.project_read_only && deal.status === 'RESERVED' && onSignDeal && (
                         <button
                           onClick={() => onSignDeal(deal)}
                           className="rounded-lg bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer"
