@@ -46,7 +46,7 @@ import { AnalyticsTwoPage } from './features/analytics/AnalyticsTwoPage';
 import { AnalyticsThreePage } from './features/analytics/AnalyticsThreePage';
 import { SalesAnalyticsPage } from './features/analytics/SalesAnalyticsPage';
 import { ApartmentSalesReportPage } from './features/analytics/ApartmentSalesReportPage';
-import { MarketingVerificationPage } from './features/marketing/MarketingVerificationPage';
+import { MarketingDashboardPage } from './features/marketing/MarketingDashboardPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 const BuyerEntryPage=React.lazy(()=>import('./features/buyer/BuyerEntryPage'));
 
@@ -118,7 +118,7 @@ function App() {
                     path="/marketing"
                     element={
                       <PermissionGuard requiredPermission="marketing.view">
-                        <MarketingVerificationPage />
+                        <MarketingDashboardPage />
                       </PermissionGuard>
                     }
                   />

@@ -1,8 +1,46 @@
 import { api } from '../../../api/client';
 
-export async function fetchMarketingOverview({ period = 'last_7d', refresh = false } = {}) {
+function buildParams({ period = 'last_7d', dateFrom = '', dateTo = '', refresh = false, campaignId = '', adSetId = '' } = {}) {
   const params = { period };
+  if (period === 'custom' && dateFrom && dateTo) {
+    params.date_from = dateFrom;
+    params.date_to = dateTo;
+  }
   if (refresh) params.refresh = '1';
-  const response = await api.get('/marketing/overview', { params });
+  if (campaignId) params.campaign_id = campaignId;
+  if (adSetId) params.adset_id = adSetId;
+  return params;
+}
+
+export async function fetchMarketingOverview(options = {}) {
+  const response = await api.get('/marketing/overview', { params: buildParams(options) });
   return response?.data ?? response;
+}
+
+export async function fetchMarketingAdSets(options = {}) {
+  const response = await api.get('/marketing/adsets', { params: buildParams(options) });
+  return response?.data ?? response;
+}
+
+export async function fetchMarketingAds(options = {}) {
+  const response = await api.get('/marketing/ads', { params: buildParams(options) });
+  return response?.data ?? response;
+}
+
+export async function exportMarketingCampaignsExcel(options = {}) {
+  const blob = await api.get('/marketing/campaigns/export', {
+    params: buildParams(options),
+    responseType: 'blob',
+  });
+  const url = window.URL.createObjectURL(new Blob([blob]));
+  const link = document.createElement('a');
+  link.href = url;
+  const suffix = options.period === 'custom' && options.dateFrom && options.dateTo
+    ? `${options.dateFrom}_${options.dateTo}`
+    : (options.period || 'last_7d');
+  link.setAttribute('download', `tozon-marketing-campaigns-${suffix}.xlsx`);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
 }
