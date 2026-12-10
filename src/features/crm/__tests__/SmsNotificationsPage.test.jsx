@@ -162,6 +162,37 @@ describe('SmsNotificationsPage Manager UX Hotfix Tests', () => {
     });
   });
 
+  it('shows a legacy Payom timeout as unknown and lets an admin record verified delivery', async () => {
+    const initialGet = api.get.getMockImplementation();
+    const attempt = {
+      id: 188, phone: '+992900000001', message: 'Тестовое напоминание',
+      status: 'failed', error_code: 'PAYOM_TIMEOUT', error_message: 'Gateway timeout',
+      created_at: '2026-12-10T09:52:20Z', can_review_payom: true
+    };
+    api.get.mockImplementation(url => url.includes('/sms/history')
+      ? Promise.resolve({ success: true, data: [attempt] })
+      : initialGet(url));
+    api.post.mockImplementation(async () => {
+      attempt.payom_checked_status = 'delivered';
+      attempt.can_review_payom = false;
+      return { success: true, data: { eventReconciled: true } };
+    });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      render(<SmsNotificationsPage />);
+      fireEvent.click(screen.getByRole('button', { name: 'История SMS' }));
+      expect(await screen.findByText('Статус доставки неизвестен')).toBeInTheDocument();
+      expect(screen.queryByText(/Gateway timeout/)).not.toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('Результат сверки с Payom'), { target: { value: 'delivered' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+      expect(await screen.findByText('Сверено в Payom')).toBeInTheDocument();
+      expect(screen.getByText('Доставлено')).toBeInTheDocument();
+      expect(api.post).toHaveBeenCalledWith('/sms/history/188/payom-review', { outcome: 'delivered' });
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
   it('H. no bulk send / "Отправить все" controls are rendered', async () => {
     render(<SmsNotificationsPage />);
     expect(screen.queryByText(/Отправить все/i)).toBeNull();
