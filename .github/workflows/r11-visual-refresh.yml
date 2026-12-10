@@ -1,0 +1,20 @@
+name: R11 authorized 3D refresh
+on:
+  pull_request:
+    paths:
+      - 'src/features/visual3d/**'
+      - 'src/api/supabaseClient.js'
+      - '.github/workflows/r11-visual-refresh.yml'
+  push:
+    branches: [fix/r11-authorized-3d-refresh, codex/r16-security-remediation]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npx vitest run src/features/visual3d/hooks/__tests__/useScene3D.test.jsx
+      - run: npm run build
