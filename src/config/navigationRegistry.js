@@ -31,7 +31,8 @@ import {
   TrendingDown,
   Wallet,
   Target,
-  Table
+  Table,
+  Megaphone
 } from 'lucide-react';
 
 // Single source of truth for sidebar navigation and access-catalog discovery.
@@ -98,6 +99,7 @@ export const navGroups = [
       ],
     },
     { type: 'link', label: 'Автоматизация', path: '/automation', icon: Zap, permission: 'automation.manage' },
+    { type: 'link', label: 'Маркетинг (Meta)', path: '/marketing', icon: Megaphone, permission: 'marketing.view', allowedRoles: ['ADMIN', 'DIRECTOR', 'MARKETING_MANAGER'] },
     { type: 'link', label: 'Уведомления', path: '/notifications', icon: Bell },
     { type: 'link', label: 'Активность сотрудников', path: '/activity', icon: UserCheck, adminOnly: true },
     { type: 'link', label: 'Пользователи', path: '/users', icon: Users, permission: 'users.manage' },
