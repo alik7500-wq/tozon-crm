@@ -51,6 +51,7 @@ export function AiTargetingResultTabs({
 
   const s = record?.strategy;
   const currency = s?.mediaPlan?.currency || 'USD';
+  const verificationFailed = record?.verificationReport?.passed === false;
 
   const copyText = async (key, text) => {
     try {
@@ -99,10 +100,26 @@ export function AiTargetingResultTabs({
                   MockAIProvider (не реальный OpenAI)
                 </span>
               )}
+              {record.promptVersion && (
+                <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
+                  {record.promptVersion}
+                </span>
+              )}
+              {record.glossaryVersion && (
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                  Словарь TG v{record.glossaryVersion}
+                </span>
+              )}
+              {verificationFailed && (
+                <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">
+                  Блокировка: ошибки коммерческой проверки
+                </span>
+              )}
             </div>
             <h3 className="mt-1.5 text-base font-bold text-slate-900">{record.title}</h3>
             <p className="text-xs text-slate-500">
               Автор: {record.createdByName} · Создано: {formatTimestampDushanbe(record.createdAt)}
+              {record.validatorVersion ? ` · Валидатор v${record.validatorVersion}` : ''}
               {record.approvedByName ? ` · Утвердил: ${record.approvedByName} (${formatTimestampDushanbe(record.approvedAt)})` : ''}
             </p>
           </div>
@@ -117,8 +134,10 @@ export function AiTargetingResultTabs({
             </button>
             <button
               type="button"
+              disabled={busyAction || verificationFailed}
+              title={verificationFailed ? 'Экспорт заблокирован до устранения ошибок коммерческой проверки' : ''}
               onClick={() => onExportMediaPlan?.(record)}
-              className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
+              className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" /> Медиаплан Excel
             </button>
@@ -132,7 +151,8 @@ export function AiTargetingResultTabs({
             {record.status !== 'APPROVED' && (
               <button
                 type="button"
-                disabled={busyAction}
+                disabled={busyAction || verificationFailed}
+                title={verificationFailed ? 'Утверждение заблокировано: обнаружены неподтверждённые коммерческие утверждения' : ''}
                 onClick={() => onTransitionStatus?.(record.id, 'APPROVED')}
                 className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
               >
