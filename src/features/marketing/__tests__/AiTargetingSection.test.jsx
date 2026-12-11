@@ -5,6 +5,8 @@ import { AiTargetingSection } from '../components/AiTargetingSection';
 import * as marketingApi from '../api/marketingApi';
 
 vi.mock('../api/marketingApi', () => ({
+  fetchAiStatus: vi.fn(),
+  updateAiConfig: vi.fn(),
   fetchStrategyCatalog: vi.fn(),
   listStrategies: vi.fn(),
   generateStrategy: vi.fn(),
@@ -65,6 +67,30 @@ const GENERATED_RECORD = {
 describe('AiTargetingSection (M03 Strategy Builder & 9 Result Tabs)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    marketingApi.fetchAiStatus.mockResolvedValue({
+      providerId: 'MOCK_AI_PROVIDER',
+      mode: 'mock',
+      model: 'mock-deterministic-v1',
+      configuredOpenAiModel: 'gpt-4.1-mini',
+      liveEnabled: false,
+      liveReady: false,
+      liveStatus: 'AI_LIVE_BLOCKED',
+      storeDisabled: true,
+      canManageConfig: true,
+      usage: {
+        dailyUsed: 2,
+        dailyLimit: 10,
+        dailyRemaining: 8,
+        monthlySpentUsd: 0,
+        testBudgetUsd: 5,
+        monthlyBudgetUsd: 20,
+        activeBudgetCapUsd: 5,
+        nearLimitWarning: false,
+        totalInputTokens: 0,
+        totalOutputTokens: 0,
+        recentHistory: [],
+      },
+    });
     marketingApi.fetchStrategyCatalog.mockResolvedValue({
       project: { id: 3, name: 'ЖК TOZON PLAZA' },
       stats: { availableUnits: 3, discountedUnits: 2, slowMovingUnits: 2 },

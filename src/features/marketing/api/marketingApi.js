@@ -45,7 +45,17 @@ export async function exportMarketingCampaignsExcel(options = {}) {
   window.URL.revokeObjectURL(url);
 }
 
-// --- M03 AI Targeting Assistant API ---
+// --- M03 / M03.1 AI Targeting Assistant API ---
+
+export async function fetchAiStatus(projectId = 3) {
+  const response = await api.get('/marketing/strategies/ai-status', { params: { project_id: projectId } });
+  return response?.data ?? response;
+}
+
+export async function updateAiConfig(payload) {
+  const response = await api.patch('/marketing/strategies/ai-config', payload);
+  return response?.data ?? response;
+}
 
 export async function fetchStrategyCatalog(projectId = 3) {
   const response = await api.get('/marketing/strategies/catalog', { params: { project_id: projectId } });

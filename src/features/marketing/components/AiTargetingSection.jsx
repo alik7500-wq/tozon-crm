@@ -2,13 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Bot, Sparkles } from 'lucide-react';
 import {
   exportStrategyMediaPlanExcel,
+  fetchAiStatus,
   fetchStrategyCatalog,
   generateStrategy,
   listStrategies,
   transitionStrategyStatus,
+  updateAiConfig,
   updateStrategy,
 } from '../api/marketingApi';
 import { AiTargetingResultTabs } from './AiTargetingResultTabs';
+import { AiProviderStatusPanel } from './AiProviderStatusPanel';
 import { formatMoneyMinor } from '../utils/marketingFormatters';
 
 const PLACEMENT_OPTIONS = [
@@ -20,6 +23,8 @@ const PLACEMENT_OPTIONS = [
 
 export function AiTargetingSection() {
   const [catalog, setCatalog] = useState(null);
+  const [aiStatus, setAiStatus] = useState(null);
+  const [savingLimits, setSavingLimits] = useState(false);
   const [history, setHistory] = useState([]);
   const [activeRecord, setActiveRecord] = useState(null);
 
@@ -41,6 +46,7 @@ export function AiTargetingSection() {
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    fetchAiStatus(3).then(setAiStatus).catch(() => {});
     fetchStrategyCatalog(3).then(setCatalog).catch(() => {});
     listStrategies(3).then((list) => {
       const arr = Array.isArray(list) ? list : [];
@@ -90,10 +96,25 @@ export function AiTargetingSection() {
       });
       setActiveRecord(created);
       setHistory((prev) => [created, ...prev.filter((x) => x.id !== created.id)]);
+      fetchAiStatus(3).then(setAiStatus).catch(() => {});
     } catch (err) {
       setError(err?.response?.data?.error?.message || err?.message || 'Ошибка генерации стратегии');
+      fetchAiStatus(3).then(setAiStatus).catch(() => {});
     } finally {
       setGenerating(false);
+    }
+  };
+
+  const handleUpdateLimits = async (payload) => {
+    setSavingLimits(true);
+    setError(null);
+    try {
+      const updated = await updateAiConfig(payload);
+      setAiStatus(updated);
+    } catch (err) {
+      setError(err?.response?.data?.error?.message || err?.message || 'Ошибка сохранения лимитов AI');
+    } finally {
+      setSavingLimits(false);
     }
   };
 
@@ -135,6 +156,14 @@ export function AiTargetingSection() {
 
   return (
     <div className="space-y-5">
+      {/* AI Provider Status & Cost Control Panel (M03.1) */}
+      <AiProviderStatusPanel
+        status={aiStatus}
+        lastGenerationUsage={activeRecord?.tokenUsage || null}
+        onUpdateLimits={handleUpdateLimits}
+        savingLimits={savingLimits}
+      />
+
       {/* Transparency Banner */}
       <div className="flex items-start gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs text-indigo-950 print:hidden">
         <Bot className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600" />
