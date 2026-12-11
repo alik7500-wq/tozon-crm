@@ -137,9 +137,9 @@ describe('MarketingDashboardPage (M02 full 10-section dashboard)', () => {
     expect(screen.getByText('Частота показов')).toBeDefined();
     expect(screen.getByText('Активные кампании')).toBeDefined();
 
-    // Switch to planned tab AI Таргетолог — must clearly state planned, no fake data
-    fireEvent.click(screen.getByRole('tab', { name: /AI Таргетолог/i }));
-    expect(screen.getByText(/Запланировано · Этап M03/)).toBeDefined();
+    // Switch to planned tab Воронка продаж — must clearly state planned, no fake data
+    fireEvent.click(screen.getByRole('tab', { name: /Воронка продаж/i }));
+    expect(screen.getByText(/Запланировано · Этап M04/)).toBeDefined();
 
     // Switch to Connection Settings — no secrets shown
     fireEvent.click(screen.getByRole('tab', { name: /Настройки подключения/i }));

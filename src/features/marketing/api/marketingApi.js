@@ -44,3 +44,42 @@ export async function exportMarketingCampaignsExcel(options = {}) {
   link.remove();
   window.URL.revokeObjectURL(url);
 }
+
+// --- M03 AI Targeting Assistant API ---
+
+export async function fetchStrategyCatalog(projectId = 3) {
+  const response = await api.get('/marketing/strategies/catalog', { params: { project_id: projectId } });
+  return response?.data ?? response;
+}
+
+export async function listStrategies(projectId = 3) {
+  const response = await api.get('/marketing/strategies', { params: { project_id: projectId } });
+  return response?.data ?? response;
+}
+
+export async function generateStrategy(payload) {
+  const response = await api.post('/marketing/strategies/generate', payload);
+  return response?.data ?? response;
+}
+
+export async function updateStrategy(id, payload) {
+  const response = await api.patch(`/marketing/strategies/${id}`, payload);
+  return response?.data ?? response;
+}
+
+export async function transitionStrategyStatus(id, { status, reason = '' }) {
+  const response = await api.post(`/marketing/strategies/${id}/status`, { status, reason });
+  return response?.data ?? response;
+}
+
+export async function exportStrategyMediaPlanExcel(id, version = 1) {
+  const blob = await api.get(`/marketing/strategies/${id}/mediaplan.xlsx`, { responseType: 'blob' });
+  const url = window.URL.createObjectURL(new Blob([blob]));
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', `tozon-ai-mediaplan-${String(id).slice(0, 8)}-v${version}.xlsx`);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}

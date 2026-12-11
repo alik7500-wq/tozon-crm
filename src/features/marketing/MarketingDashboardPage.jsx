@@ -41,6 +41,7 @@ import {
   ConnectionSettingsSection,
   PlannedFeatureSection,
 } from './components/AnalyticsAndSettingsSections';
+import { AiTargetingSection } from './components/AiTargetingSection';
 
 const TABS = [
   { id: 'overview', label: 'Обзор', icon: LayoutDashboard },
@@ -48,7 +49,7 @@ const TABS = [
   { id: 'adsets', label: 'Группы объявлений', icon: Layers },
   { id: 'ads', label: 'Объявления', icon: Target },
   { id: 'analytics', label: 'Аналитика', icon: BarChart3 },
-  { id: 'ai_targetolog', label: 'AI Таргетолог', badge: 'M03', icon: Bot },
+  { id: 'ai_targetolog', label: 'AI Таргетолог', icon: Bot },
   { id: 'sales_funnel', label: 'Воронка продаж', badge: 'M04', icon: Filter },
   { id: 'finance_roi', label: 'Финансовая эффективность', badge: 'M05', icon: DollarSign },
   { id: 'ai_recommendations', label: 'AI Рекомендации', badge: 'M06', icon: Sparkles },
@@ -338,18 +339,7 @@ export function MarketingDashboardPage() {
 
           {activeTab === 'analytics' && <AnalyticsComparisonSection data={data} />}
 
-          {activeTab === 'ai_targetolog' && (
-            <PlannedFeatureSection
-              title="AI Таргетолог"
-              stage="M03 / M05"
-              description="Автоматический ежедневный аудит рекламных кампаний Meta, диагностика выгорания креативов и качества лидов без передачи PII."
-              capabilities={[
-                'Ежедневный бриф руководителя по ЖК TOZON PLAZA',
-                'Выявление неэффективных объявлений и перерасхода бюджета',
-                'Сравнение качества трафика с активностью отдела продаж',
-              ]}
-            />
-          )}
+          {activeTab === 'ai_targetolog' && <AiTargetingSection />}
 
           {activeTab === 'sales_funnel' && (
             <PlannedFeatureSection
