@@ -54,6 +54,47 @@ function Bars({ rows, color = 'bg-emerald-600' }) {
   );
 }
 
+function SalesTable({ rows }) {
+  const max = Math.max(1, ...rows.map((m) => m.amountUsd || 0));
+  const total = rows.reduce((a, m) => ({ amount: a.amount + (m.amountUsd || 0), count: a.count + (m.count || 0), area: a.area + (m.areaM2 || 0) }), { amount: 0, count: 0, area: 0 });
+  const grid = 'grid grid-cols-[64px_minmax(80px,1fr)_130px_90px_110px] items-center gap-3';
+  return (
+    <div className="overflow-x-auto">
+      <div className="min-w-[560px] text-sm">
+        <div className={`${grid} border-b border-slate-200 pb-2 text-xs font-semibold text-slate-500`}>
+          <span>Месяц</span>
+          <span />
+          <span className="text-right">Сумма договоров</span>
+          <span className="text-right">Договоров</span>
+          <span className="text-right">Цена за м²</span>
+        </div>
+        <div className="space-y-2 pt-2">
+          {rows.map((m) => (
+            <div key={m.month} className={grid}>
+              <span className="whitespace-nowrap text-slate-600">{monthLabel(m.month)}</span>
+              <div className="h-3.5 overflow-hidden rounded-full bg-slate-100">
+                <div className="h-full rounded-full bg-emerald-600" style={{ width: `${((m.amountUsd || 0) / max) * 100}%` }} />
+              </div>
+              <span className="whitespace-nowrap text-right tabular-nums font-semibold text-slate-900">{usd(m.amountUsd)}</span>
+              <span className="whitespace-nowrap text-right tabular-nums text-slate-800">{m.count}</span>
+              <span className="whitespace-nowrap text-right tabular-nums text-slate-800">{m.pricePerM2Usd ? usd(m.pricePerM2Usd) : '—'}</span>
+            </div>
+          ))}
+        </div>
+        {rows.length > 0 && (
+          <div className={`${grid} mt-2 border-t border-slate-200 pt-2 font-semibold text-slate-900`}>
+            <span>Итого</span>
+            <span />
+            <span className="whitespace-nowrap text-right tabular-nums">{usd(total.amount)}</span>
+            <span className="whitespace-nowrap text-right tabular-nums">{total.count}</span>
+            <span className="whitespace-nowrap text-right tabular-nums">{total.area ? usd(total.amount / total.area) : '—'}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function CountTable({ title, data, labels }) {
   const rows = Object.entries(data || {}).sort((a, b) => b[1] - a[1]);
   return (
@@ -144,13 +185,8 @@ export function ProjectDashboardPage() {
             <Kpi title="Ждём за 30 дней" value={usd(k.next30Usd)} note={`${k.next30Payments} платежей до ${dateLabel(k.next30End)}`} />
           </div>
 
-          <Card title="Продажи по месяцам" sub="Подписанные договоры по дате подписания и средняя цена за м²">
-            <Bars rows={(data.salesByMonth || []).map((m) => ({
-              key: m.month,
-              label: monthLabel(m.month),
-              value: m.amountUsd,
-              text: `${usd(m.amountUsd)} · ${m.count}${m.pricePerM2Usd ? ` · ${m.pricePerM2Usd} $/м²` : ''}`,
-            }))} />
+          <Card title="Продажи по месяцам" sub="Подписанные договоры по дате подписания: на какую сумму, сколько штук и средняя цена за м²">
+            <SalesTable rows={data.salesByMonth || []} />
           </Card>
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
