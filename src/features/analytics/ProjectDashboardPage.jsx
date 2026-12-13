@@ -95,6 +95,20 @@ function SalesTable({ rows }) {
   );
 }
 
+function OtherUnits({ title, unit, st }) {
+  if (!st || !st.total) return null;
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-3 rounded-lg bg-slate-50 px-3 py-1.5 text-xs text-slate-600">
+      <span className="font-semibold text-slate-800">{title}</span>
+      <span>{st.total} {unit}, {Math.round(st.totalAreaM2 || 0)} м²</span>
+      <span>продано {st.SOLD || 0}</span>
+      <span>бронь {st.RESERVED || 0}</span>
+      {st.BLOCKED ? <span>закрыто {st.BLOCKED}</span> : null}
+      <span>свободно {st.AVAILABLE || 0}</span>
+    </div>
+  );
+}
+
 function CountTable({ title, data, labels }) {
   const rows = Object.entries(data || {}).sort((a, b) => b[1] - a[1]);
   return (
@@ -190,13 +204,14 @@ export function ProjectDashboardPage() {
           </Card>
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            <Card title="Квартиры по блокам" sub="Текущий статус помещений">
-              <div className="space-y-4">
+            <Card title="Помещения по блокам" sub="Текущий статус квартир, парковки и коммерческого этажа">
+              <div className="space-y-5">
                 {(data.unitsByBlock || []).map((b) => {
                   const pct = (n) => `${((n || 0) / Math.max(1, b.total)) * 100}%`;
                   return (
                     <div key={b.block}>
-                      <div className="text-sm font-semibold text-slate-800">{b.block} · {b.total}</div>
+                      <div className="text-sm font-semibold text-slate-800">{b.block}</div>
+                      <div className="mt-1 text-xs font-semibold text-slate-600">Квартиры · {b.total}</div>
                       <div className="my-1.5 flex h-5 overflow-hidden rounded-md bg-slate-100">
                         <div className="bg-emerald-600" style={{ width: pct(b.SOLD) }} />
                         <div className="bg-amber-500" style={{ width: pct(b.RESERVED) }} />
@@ -206,7 +221,11 @@ export function ProjectDashboardPage() {
                         <span>продано {b.SOLD || 0}</span>
                         <span>бронь {b.RESERVED || 0}</span>
                         {b.BLOCKED ? <span>закрыто {b.BLOCKED}</span> : null}
-                        <span>свободно {b.AVAILABLE || 0} ({Math.round(b.availableAreaM2)} м²)</span>
+                        <span>свободно {b.AVAILABLE || 0} ({Math.round(b.availableAreaM2 || 0)} м²)</span>
+                      </div>
+                      <div className="mt-2 space-y-1">
+                        <OtherUnits title="Парковка" unit="мест" st={b.parking} />
+                        <OtherUnits title="Коммерческий этаж (1 этаж)" unit="помещ." st={b.commercial} />
                       </div>
                     </div>
                   );
