@@ -46,6 +46,7 @@ import { AnalyticsTwoPage } from './features/analytics/AnalyticsTwoPage';
 import { AnalyticsThreePage } from './features/analytics/AnalyticsThreePage';
 import { SalesAnalyticsPage } from './features/analytics/SalesAnalyticsPage';
 import { ApartmentSalesReportPage } from './features/analytics/ApartmentSalesReportPage';
+import { ProjectDashboardPage } from './features/analytics/ProjectDashboardPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 const BuyerEntryPage=React.lazy(()=>import('./features/buyer/BuyerEntryPage'));
 
@@ -108,6 +109,7 @@ function App() {
                   <Route path="/finance/marketing-commissions" element={<MarketingCommissionsPage />} />
                   <Route path="/resettlements" element={<ResettlementsPage />} />
                   <Route path="/reports" element={<ReportsPage />} />
+                  <Route path="/analytics/project-dashboard" element={<ProjectDashboardPage />} />
                   <Route path="/analytics/apartment-sales" element={<ApartmentSalesReportPage />} />
                   <Route path="/analytics/1" element={<AnalyticsOnePage />} />
                   <Route path="/analytics/2" element={<AnalyticsTwoPage />} />
