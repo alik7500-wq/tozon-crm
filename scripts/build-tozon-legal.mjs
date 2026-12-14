@@ -14,7 +14,7 @@ const renderParagraph = (s) => esc(s).replace(
 
 function renderDoc(doc, effectiveDate, hidden) {
   const toc = doc.sections
-    .map(s => `<li><a href="#${doc.langCode}-${s.id}">${esc(`${s.number}. ${s.title}`)}</a></li>`)
+    .map(s => `<li><a href="#${doc.langCode}-${s.id}">${esc(s.title)}</a></li>`)
     .join('\n          ');
   const body = doc.sections
     .map(s => [

@@ -45,6 +45,7 @@ describe('M04.4C-P3/P4 — Isolated Static Project tozon-legal (Cloudflare Pages
     expect(pp).toContain('+992 92 770 16 13');
     expect(pp).toContain('href="tel:+992927701613"');
     expect(pp).toContain('15.12.2026');
+    expect(pp).not.toMatch(/<li><a href="#(ru|tg)-section-\d+">\d+\./);
     expect(pp).not.toContain('Устанавливается с даты официальной публикации');
     expect(pp).not.toContain('Аз санаи нашри расмӣ муайян карда мешавад');
     expect(pp.toLowerCase()).toContain('пардохти қисм ба қисм');
