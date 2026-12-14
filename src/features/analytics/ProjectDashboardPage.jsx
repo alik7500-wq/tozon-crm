@@ -104,13 +104,20 @@ const signedUsd = (n) => `${n > 0.5 ? '+' : ''}${usd(n)}`;
 
 function PlanFactTable({ rows, onOpen }) {
   const total = rows.reduce((a, m) => ({ plan: a.plan + (m.planUsd || 0), fact: a.fact + (m.factUsd || 0) }), { plan: 0, fact: 0 });
-  const grid = 'grid grid-cols-[64px_120px_120px_70px_minmax(150px,1fr)] items-center gap-3';
+  const grid = 'grid grid-cols-[64px_minmax(160px,1fr)_110px_110px_60px_170px] items-center gap-3';
   const pct = (f, p) => (p > 0 ? `${Math.round((f / p) * 100)}%` : '—');
+  const max = Math.max(1, ...rows.map((m) => Math.max(m.planUsd || 0, m.factUsd || 0)));
+  const w = (n) => `${Math.min(100, ((n || 0) / max) * 100)}%`;
   return (
     <div className="overflow-x-auto">
-      <div className="min-w-[560px] text-sm">
+      <div className="min-w-[760px] text-sm">
+        <div className="mb-2 flex items-center gap-4 text-xs text-slate-500">
+          <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-5 rounded-full bg-emerald-600" />Фактически</span>
+          <span className="flex items-center gap-1.5"><span className="inline-block h-3 w-0.5 bg-slate-800" />План</span>
+        </div>
         <div className={`${grid} border-b border-slate-200 pb-2 text-xs font-semibold text-slate-500`}>
           <span>Месяц</span>
+          <span />
           <span className="text-right">По плану</span>
           <span className="text-right">Фактически</span>
           <span className="text-right">Выполн.</span>
@@ -120,6 +127,10 @@ function PlanFactTable({ rows, onOpen }) {
           {rows.map((m) => (
             <div key={m.month} className={`${grid} py-1.5`}>
               <span className="whitespace-nowrap text-slate-600">{monthLabel(m.month)}</span>
+              <div className="relative h-3.5 rounded-full bg-slate-100" title={`План ${usd(m.planUsd)}, факт ${usd(m.factUsd)}`}>
+                <div className="absolute inset-y-0 left-0 rounded-full bg-emerald-600" style={{ width: w(m.factUsd) }} />
+                {m.planUsd > 0 && <div className="absolute -inset-y-0.5 w-0.5 rounded bg-slate-800" style={{ left: `calc(${w(m.planUsd)} - 1px)` }} />}
+              </div>
               <span className="whitespace-nowrap text-right tabular-nums text-slate-800">{usd(m.planUsd)}</span>
               <span className="whitespace-nowrap text-right tabular-nums font-semibold text-slate-900">{usd(m.factUsd)}</span>
               <span className="whitespace-nowrap text-right tabular-nums text-slate-500">{pct(m.factUsd, m.planUsd)}</span>
@@ -144,6 +155,7 @@ function PlanFactTable({ rows, onOpen }) {
         {rows.length > 0 && (
           <div className={`${grid} mt-1 border-t border-slate-200 pt-2 font-semibold text-slate-900`}>
             <span>Итого</span>
+            <span />
             <span className="whitespace-nowrap text-right tabular-nums">{usd(total.plan)}</span>
             <span className="whitespace-nowrap text-right tabular-nums">{usd(total.fact)}</span>
             <span className="whitespace-nowrap text-right tabular-nums text-slate-500">{pct(total.fact, total.plan)}</span>
