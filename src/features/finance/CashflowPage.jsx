@@ -1,5 +1,6 @@
 import { cashDesksForScope } from '../../utils/accountingScope';
 import { formatFinanceText } from '../../utils/financeDisplay';
+import { ConversionPurpose, hasConversionPurpose } from './ConversionPurpose';
 import { InvestmentSummaryCard } from './InvestmentSummaryCard';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -676,7 +677,7 @@ export const CashflowPage = () => {
           </td>
           <td className="py-2 px-2 ">
             <div className="font-bold text-slate-900" title={t.counterparty}>{t.counterparty}</div>
-            <div className="text-[9px] text-slate-400">{t.title}</div>
+            <div className="text-[9px] text-slate-400">{t.conversion_main_title || t.title}</div>
           </td>
           <td className="py-2 px-2 ">
             <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
@@ -696,9 +697,15 @@ export const CashflowPage = () => {
           }`}>
             {isIncome ? '+' : '-'}{t.amount.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {t.currency}
           </td>
+          {hasConversionPurpose(t) ? (
+            <td className="py-2 px-2 text-slate-500 max-w-[260px]">
+              <ConversionPurpose item={t} original={t.comment} />
+            </td>
+          ) : (
           <td className="py-2 px-2 text-slate-500 " title={formatFinanceText(t.comment)}>
             {t.comment ? formatFinanceText(t.comment).replace(/\[Касса:\s*[^\]]+\]\s*/gi, '').replace(/\[IDEMP:[^\]]+\]\s*/gi, '').trim() || '-' : '-'}
           </td>
+          )}
           <td className="py-2 px-2.5 pr-4 text-right ">
             <div className="flex items-center justify-end gap-1">
               {!isConversion && (

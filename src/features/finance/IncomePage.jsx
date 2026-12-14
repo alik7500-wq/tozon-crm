@@ -1,4 +1,5 @@
 import { formatFinanceNumber, formatFinanceText } from '../../utils/financeDisplay';
+import { ConversionPurpose, hasConversionPurpose } from './ConversionPurpose';
 import { canWriteSection } from '../../utils/permissions';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -803,7 +804,9 @@ export const IncomePage = () => {
                   </td>
                   <td className="py-2.5 px-2.5">
                     <div className="text-[11px] font-semibold text-slate-700 leading-tight line-clamp-1">{item.createdByName}</div>
-                    {item.comment && (
+                    {hasConversionPurpose(item) ? (
+                      <ConversionPurpose item={item} original={item.comment} className="text-[10px] text-slate-500 max-w-[180px] mt-0.5" />
+                    ) : item.comment && (
                       <div className="text-[10px] text-slate-400 truncate max-w-[180px] mt-0.5" title={formatFinanceText(item.comment)}>
                         {formatFinanceText(item.comment).replace(/\[Касса:\s*[^\]]+\]\s*/gi, '').trim()}
                       </div>
