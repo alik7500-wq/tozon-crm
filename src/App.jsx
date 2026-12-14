@@ -49,6 +49,7 @@ import { ApartmentSalesReportPage } from './features/analytics/ApartmentSalesRep
 import { MarketingDashboardPage } from './features/marketing/MarketingDashboardPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 const BuyerEntryPage=React.lazy(()=>import('./features/buyer/BuyerEntryPage'));
+const PrivacyPolicyPage=React.lazy(()=>import('./features/legal/PrivacyPolicyPage'));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -60,8 +61,10 @@ const queryClient = new QueryClient({
 });
 
 function App() {
-  // Buyer entry runs without employee auth refresh, CRM layout or employee cookies.
-  if(window.location.pathname.replace(/\/$/,'')==='/buyer')return <ErrorBoundary><React.Suspense fallback={<p role="status">TOZON…</p>}><BuyerEntryPage/></React.Suspense></ErrorBoundary>;
+  // Buyer entry & public Privacy Policy run without employee auth refresh, CRM layout, API calls or cookies.
+  const normalizedPath = window.location.pathname.replace(/\/$/, '');
+  if(normalizedPath==='/buyer')return <ErrorBoundary><React.Suspense fallback={<p role="status">TOZON…</p>}><BuyerEntryPage/></React.Suspense></ErrorBoundary>;
+  if(normalizedPath==='/privacy-policy')return <ErrorBoundary><React.Suspense fallback={<p role="status">TOZON PLAZA…</p>}><PrivacyPolicyPage/></React.Suspense></ErrorBoundary>;
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
@@ -72,6 +75,7 @@ function App() {
               <Routes>
               {/* Public routes */}
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/privacy-policy" element={<React.Suspense fallback={<p role="status">TOZON PLAZA…</p>}><PrivacyPolicyPage /></React.Suspense>} />
 
               {/* Protected CRM routes */}
               <Route element={<ProtectedRoute />}>
