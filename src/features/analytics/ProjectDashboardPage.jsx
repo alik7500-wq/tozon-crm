@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, AlertTriangle, FileSpreadsheet } from 'lucide-react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { RefreshCw, AlertTriangle, FileSpreadsheet, Printer } from 'lucide-react';
 import { api } from '../../api/client';
 import { AnalyticsTabs } from '../../components/AnalyticsTabs';
 
@@ -163,6 +163,111 @@ function SalesTable({ rows, onOpen }) {
   );
 }
 
+// Context line for printed and exported lists: project name and the date of the data
+const ListContext = createContext('');
+
+const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function formatCell(v, fmt) {
+  if (v == null || v === '') return '';
+  if (fmt === 'usd') return usd(v);
+  if (fmt === 'pct') return `${Math.round(Number(v) * 100)}%`;
+  if (fmt === 'area') return `${(Math.round(Number(v) * 100) / 100).toLocaleString('ru-RU')} м²`;
+  if (fmt === 'int') return String(Math.round(Number(v)));
+  return String(v);
+}
+
+export function printList(spec, context) {
+  const head = spec.columns.map((c) => `<th class="${c.fmt ? 'r' : ''}">${escapeHtml(c.title)}</th>`).join('');
+  const body = spec.rows.map((r) => `<tr>${spec.columns.map((c, i) => `<td class="${c.fmt ? 'r' : ''}">${escapeHtml(formatCell(r[i], c.fmt))}</td>`).join('')}</tr>`).join('');
+  const foot = spec.total
+    ? `<tfoot><tr>${spec.columns.map((c, i) => `<td class="${c.fmt ? 'r' : ''}">${escapeHtml(i === 0 ? (spec.total[0] || 'Итого') : formatCell(spec.total[i], c.fmt))}</td>`).join('')}</tr></tfoot>`
+    : '';
+  const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>${escapeHtml(spec.title)}</title><style>
+    @page { size: A4 ${spec.landscape ? 'landscape' : 'portrait'}; margin: 12mm 10mm; }
+    body { font-family: Arial, sans-serif; color: #25384a; font-size: 10px; margin: 0; }
+    h1 { font-size: 15px; color: #173c55; margin: 0 0 3px; }
+    .sub { color: #5b6b7a; font-size: 9px; margin: 0 0 8px; }
+    table { width: 100%; border-collapse: collapse; }
+    thead { display: table-header-group; }
+    th { background: #173c55; color: #fff; font-weight: bold; padding: 5px 4px; text-align: left; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    td { padding: 4px; border-bottom: 1px solid #dbe4ec; vertical-align: top; }
+    tbody tr:nth-child(even) td { background: #f0f5fa; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    tfoot td { font-weight: bold; border-top: 1.5px solid #173c55; border-bottom: none; }
+    tr { page-break-inside: avoid; }
+    .r { text-align: right; white-space: nowrap; }
+  </style></head><body><h1>${escapeHtml(spec.title)}</h1><p class="sub">${escapeHtml([context, spec.subtitle].filter(Boolean).join('. '))}</p>
+  <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody>${foot}</table></body></html>`;
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  document.body.appendChild(frame);
+  const doc = frame.contentWindow.document;
+  doc.open();
+  doc.write(html);
+  doc.close();
+  const done = () => setTimeout(() => frame.remove(), 1000);
+  frame.contentWindow.onafterprint = done;
+  setTimeout(() => {
+    try {
+      frame.contentWindow.focus();
+      frame.contentWindow.print();
+    } finally {
+      setTimeout(() => frame.remove(), 60000);
+    }
+  }, 50);
+  return frame;
+}
+
+function ListActions({ spec }) {
+  const context = useContext(ListContext);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const toExcel = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      const res = await api.post('/reports/project-dashboard/list.xlsx', {
+        title: spec.title,
+        subtitle: [context, spec.subtitle].filter(Boolean).join('. '),
+        landscape: !!spec.landscape,
+        columns: spec.columns.map(({ title, fmt, width }) => ({ title, fmt, width })),
+        rows: spec.rows,
+        total: spec.total || null,
+      }, { responseType: 'blob' });
+      const blob = res instanceof Blob ? res : res?.data;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${spec.title.replace(/[\\/:*?"<>|]/g, ' ').trim()} ${new Date().toISOString().slice(0, 10)}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setErr('Не удалось выгрузить');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const btn = 'inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50';
+  return (
+    <div className="flex shrink-0 items-center gap-2">
+      {err && <span className="text-xs text-red-600">{err}</span>}
+      <button type="button" onClick={toExcel} disabled={busy || !spec.rows.length} className={btn} aria-label="Выгрузить список в Excel">
+        <FileSpreadsheet className="h-4 w-4 text-emerald-700" />
+        {busy ? 'Выгружаю…' : 'Excel'}
+      </button>
+      <button type="button" onClick={() => printList(spec, context)} disabled={!spec.rows.length} className={btn} aria-label="Печать списка">
+        <Printer className="h-4 w-4 text-slate-600" />
+        Печать
+      </button>
+    </div>
+  );
+}
+
+const unitLabel = (r) => [r.block, r.unitNumber != null ? `кв. ${r.unitNumber}` : null].filter(Boolean).join(', ');
+
 function ContractsModal({ open, onClose }) {
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -176,7 +281,20 @@ function ContractsModal({ open, onClose }) {
     { key: 'sales', title: `Продажи · ${all.filter((c) => !c.isCompensation).length}`, rows: all.filter((c) => !c.isCompensation) },
     { key: 'compensation', title: `Жители снесённого дома · ${all.filter((c) => c.isCompensation).length}`, rows: all.filter((c) => c.isCompensation) },
   ].sort((a, b) => (a.key === kind ? -1 : b.key === kind ? 1 : 0)).filter((g) => g.rows.length);
-  const unitText = (r) => [r.block, r.unitNumber != null ? `кв. ${r.unitNumber}` : null].filter(Boolean).join(', ') || '—';
+  const unitText = (r) => unitLabel(r) || '—';
+  const listRows = groups.flatMap((g) => g.rows);
+  const spec = {
+    title: `Договоры · ${monthLabel(month.month)}`,
+    subtitle: 'Продажи и договоры с жителями снесённого старого дома',
+    landscape: true,
+    columns: [
+      { title: 'Тип', width: 10 }, { title: 'Договор', width: 9 }, { title: 'Дата', width: 11 }, { title: 'Клиент', width: 32 },
+      { title: 'Квартира', width: 15 }, { title: 'Площадь', fmt: 'area', width: 10 }, { title: 'Сумма', fmt: 'usd', width: 13 },
+      { title: 'Цена за м²', fmt: 'usd', width: 11 }, { title: 'Оплата', width: 15 },
+    ],
+    rows: listRows.map((r) => [r.isCompensation ? 'Жители' : 'Продажа', r.contractNumber || `#${r.dealId}`, dateLabel(r.dealDate), r.clientName || '', unitLabel(r), r.areaM2, r.priceUsd, r.pricePerM2Usd, PAY_TYPES[r.paymentType] || '']),
+    total: ['Итого', null, null, null, null, listRows.reduce((a, r) => a + (r.areaM2 || 0), 0), listRows.reduce((a, r) => a + (r.priceUsd || 0), 0), null, null],
+  };
   const th = 'px-3 py-2 text-left text-xs font-semibold text-slate-500';
   const thr = `${th} text-right`;
   const td = 'px-3 py-2 align-top';
@@ -191,7 +309,10 @@ function ContractsModal({ open, onClose }) {
               Подписанные договоры по дате договора. Жители: квартиры жителям снесённого старого дома по договорам компенсации.
             </p>
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xl leading-none text-slate-500 hover:bg-slate-100" aria-label="Закрыть">×</button>
+          <div className="flex shrink-0 items-start gap-2">
+            <ListActions spec={spec} />
+            <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xl leading-none text-slate-500 hover:bg-slate-100" aria-label="Закрыть">×</button>
+          </div>
         </div>
         <div className="overflow-auto">
           {groups.map((g) => (
@@ -325,6 +446,17 @@ function ShortfallModal({ month, asOf, onClose }) {
   const rows = month.shortfall || [];
   const unitText = (r) => [r.block, r.unitNumber != null ? `кв. ${r.unitNumber}` : null].filter(Boolean).join(', ') || '—';
   const sum = (f) => rows.reduce((a, r) => a + (r[f] || 0), 0);
+  const spec = {
+    title: `Не оплатили по плану · ${monthLabel(month.month)}`,
+    subtitle: `${rows.length} клиентов, недоплата ${usd(month.shortfallUsd)}`,
+    landscape: true,
+    columns: [
+      { title: 'Клиент', width: 32 }, { title: 'Договор', width: 9 }, { title: 'Квартира', width: 15 }, { title: 'Срок', width: 14 },
+      { title: 'План', fmt: 'usd', width: 12 }, { title: 'Оплачено', fmt: 'usd', width: 12 }, { title: 'Недоплата', fmt: 'usd', width: 12 }, { title: 'Долг сегодня', fmt: 'usd', width: 13 },
+    ],
+    rows: rows.map((r) => [r.clientName || '', r.contractNumber || `#${r.dealId}`, unitLabel(r), `${(r.dueDates || []).map(dateLabel).join(', ')}${r.notYetDue ? ' (срок ещё не наступил)' : ''}`, r.planUsd, r.factUsd, r.shortUsd, r.debtNowUsd > 0.5 ? r.debtNowUsd : 0]),
+    total: ['Итого', null, null, null, sum('planUsd'), sum('factUsd'), sum('shortUsd'), null],
+  };
   const th = 'px-3 py-2 text-left text-xs font-semibold text-slate-500';
   const thr = `${th} text-right`;
   const td = 'px-3 py-2 align-top';
@@ -340,7 +472,10 @@ function ShortfallModal({ month, asOf, onClose }) {
               Оплачено: деньги, полученные в этом же месяце. Долг сегодня: всё, что должно было поступить до {dateLabel(asOf)}, минус всё оплаченное.
             </p>
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xl leading-none text-slate-500 hover:bg-slate-100" aria-label="Закрыть">×</button>
+          <div className="flex shrink-0 items-start gap-2">
+            <ListActions spec={spec} />
+            <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xl leading-none text-slate-500 hover:bg-slate-100" aria-label="Закрыть">×</button>
+          </div>
         </div>
         <div className="overflow-auto">
           <table className="min-w-full text-sm">
@@ -511,6 +646,19 @@ function ForecastClientsModal({ segment, clients, onClose }) {
   if (!segment) return null;
   const rows = (clients || []).filter((c) => c.segment === segment.key)
     .sort((a, b) => (b.scheduleUsd || 0) - (a.scheduleUsd || 0));
+  const fsum = (f) => rows.reduce((a, r) => a + (r[f] || 0), 0);
+  const spec = {
+    title: `Прогноз: ${segment.label}`,
+    subtitle: `${rows.length} клиентов. Прогноз поступлений на 12 месяцев`,
+    landscape: true,
+    columns: [
+      { title: 'Клиент', width: 30 }, { title: 'Договор', width: 9 }, { title: 'Квартира', width: 14 }, { title: 'Оплатили', fmt: 'pct', width: 9 },
+      { title: 'Как часто', width: 14 }, { title: 'Опоздание, дн.', fmt: 'int', width: 10 }, { title: 'Последний платёж', width: 12 },
+      { title: 'Долг сегодня', fmt: 'usd', width: 12 }, { title: 'По графику', fmt: 'usd', width: 12 }, { title: 'Прогноз', fmt: 'usd', width: 12 }, { title: 'Доля графика', fmt: 'pct', width: 9 },
+    ],
+    rows: rows.map((r) => [r.clientName || '', r.contractNumber || `#${r.dealId}`, unitLabel(r), r.paidPercent == null ? null : r.paidPercent / 100, INTERVAL_LABEL[r.intervalMonths] || '', r.avgDelayDays > 0 ? r.avgDelayDays : null, r.lastPaymentDate ? dateLabel(r.lastPaymentDate) : 'не было', r.debtNowUsd > 0.5 ? r.debtNowUsd : 0, r.scheduleUsd, r.forecastUsd, r.forecastPercent == null ? null : r.forecastPercent / 100]),
+    total: ['Итого', null, null, null, null, null, null, fsum('debtNowUsd'), fsum('scheduleUsd'), fsum('forecastUsd'), null],
+  };
   const unitText = (r) => [r.block, r.unitNumber != null ? `кв. ${r.unitNumber}` : null].filter(Boolean).join(', ') || '—';
   const th = 'px-3 py-2 text-left text-xs font-semibold text-slate-500';
   const thr = `${th} text-right`;
@@ -527,7 +675,10 @@ function ForecastClientsModal({ segment, clients, onClose }) {
               Опоздание: на сколько дней в среднем позже срока. Прогноз: сколько ждём от клиента за 12 месяцев и какая это доля его графика.
             </p>
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xl leading-none text-slate-500 hover:bg-slate-100" aria-label="Закрыть">×</button>
+          <div className="flex shrink-0 items-start gap-2">
+            <ListActions spec={spec} />
+            <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xl leading-none text-slate-500 hover:bg-slate-100" aria-label="Закрыть">×</button>
+          </div>
         </div>
         <div className="overflow-auto">
           <table className="min-w-full text-sm">
@@ -635,7 +786,18 @@ function BuyersModal({ open, onClose }) {
     reserved ? `броней ${reserved}` : null,
     residents ? `жителей ${residents}` : null,
   ].filter(Boolean).join(' · ');
-  const unitText = (r) => [r.block, r.unitNumber != null ? `кв. ${r.unitNumber}` : null].filter(Boolean).join(', ') || '—';
+  const unitText = (r) => unitLabel(r) || '—';
+  const spec = {
+    title,
+    subtitle: `${sub}. Подписанные договоры и брони`,
+    landscape: true,
+    columns: [
+      { title: 'Клиент', width: 32 }, { title: 'Тип', width: 10 }, { title: 'Статус', width: 9 }, { title: 'Договор', width: 9 }, { title: 'Дата', width: 11 },
+      { title: 'Квартира', width: 15 }, { title: 'Площадь', fmt: 'area', width: 10 }, { title: 'Сумма', fmt: 'usd', width: 13 }, { title: other.title, width: 16 },
+    ],
+    rows: rows.map((r) => [r.clientName || '', r.isCompensation ? 'Жители' : 'Продажа', r.status === 'RESERVED' ? 'Бронь' : 'Договор', r.contractNumber || '', dateLabel(r.dealDate), unitLabel(r), r.areaM2, r.priceUsd, other.labels[r[other.key] || 'UNSPECIFIED'] || '']),
+    total: ['Итого', null, null, null, null, null, rows.reduce((a, r) => a + (r.areaM2 || 0), 0), rows.reduce((a, r) => a + (r.priceUsd || 0), 0), null],
+  };
   const th = 'px-3 py-2 text-left text-xs font-semibold text-slate-500';
   const thr = `${th} text-right`;
   const td = 'px-3 py-2 align-top';
@@ -648,7 +810,10 @@ function BuyersModal({ open, onClose }) {
             <h3 className="text-lg font-bold text-slate-900">{title}</h3>
             <p className="mt-0.5 text-xs text-slate-500">{sub}. Подписанные договоры и брони.</p>
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xl leading-none text-slate-500 hover:bg-slate-100" aria-label="Закрыть">×</button>
+          <div className="flex shrink-0 items-start gap-2">
+            <ListActions spec={spec} />
+            <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xl leading-none text-slate-500 hover:bg-slate-100" aria-label="Закрыть">×</button>
+          </div>
         </div>
         <div className="overflow-auto">
           <table className="min-w-full text-sm">
@@ -761,8 +926,10 @@ export function ProjectDashboardPage() {
   useEffect(() => { load(); }, [load]);
 
   const k = data?.kpi;
+  const listContext = data ? [data.project?.name, data.asOf ? `данные на ${dateLabel(data.asOf)}` : null].filter(Boolean).join(' · ') : '';
 
   return (
+    <ListContext.Provider value={listContext}>
     <div className="p-6">
       <AnalyticsTabs />
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
@@ -923,6 +1090,7 @@ export function ProjectDashboardPage() {
         </div>
       )}
     </div>
+    </ListContext.Provider>
   );
 }
 

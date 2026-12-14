@@ -1,7 +1,8 @@
 import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+afterEach(cleanup);
 import { MemoryRouter } from 'react-router-dom';
 
 const buyers = [
@@ -42,5 +43,33 @@ describe('Как покупают: списки по клику', () => {
     expect(screen.getByText('Канал продажи: Через маркетолога')).toBeInTheDocument();
     expect(screen.getByText('Покупатель Рассрочки')).toBeInTheDocument();
     expect(screen.queryByText('Житель Старого')).not.toBeInTheDocument();
+  });
+});
+
+describe('Списки: Excel и печать', () => {
+  it('sends the opened list to Excel and prints it', async () => {
+    const { api } = await import('../../../api/client');
+    api.post = vi.fn(() => Promise.resolve(new Blob(['x'])));
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    render(<MemoryRouter><ProjectDashboardPage /></MemoryRouter>);
+    fireEvent.click(await screen.findByTitle('Показать список: Полная оплата'));
+    fireEvent.click(screen.getByLabelText('Выгрузить список в Excel'));
+    await vi.waitFor(() => expect(api.post).toHaveBeenCalled());
+    const [url, body] = api.post.mock.calls[0];
+    expect(url).toBe('/reports/project-dashboard/list.xlsx');
+    expect(body.title).toBe('Оплата: Полная оплата');
+    expect(body.subtitle).toContain('ЖК TOZON PLAZA');
+    expect(body.rows.map((r) => r[0])).toEqual(['Житель Старого', 'Бронь Клиент']);
+    expect(body.rows[0][1]).toBe('Жители');
+    expect(body.total[7]).toBe(40000);
+
+    const before = document.querySelectorAll('iframe').length;
+    fireEvent.click(screen.getByLabelText('Печать списка'));
+    const frames = document.querySelectorAll('iframe');
+    expect(frames.length).toBe(before + 1);
+    const html = frames[frames.length - 1].contentWindow.document.body.innerHTML;
+    expect(html).toContain('Житель Старого');
+    expect(html).toContain('Оплата: Полная оплата');
   });
 });
