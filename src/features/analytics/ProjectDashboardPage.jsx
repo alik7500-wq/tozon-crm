@@ -587,7 +587,7 @@ function OtherUnits({ title, unit, st }) {
   );
 }
 
-function CountTable({ title, data, labels }) {
+function CountTable({ title, data, labels, onOpen }) {
   const rows = Object.entries(data || {}).sort((a, b) => b[1] - a[1]);
   return (
     <table className="w-full text-sm">
@@ -601,11 +601,101 @@ function CountTable({ title, data, labels }) {
         {rows.map(([k, v]) => (
           <tr key={k} className="border-b border-slate-100">
             <td className="py-2">{labels[k] || k}</td>
-            <td className="py-2 text-right tabular-nums">{v}</td>
+            <td className="py-2 text-right tabular-nums">
+              {onOpen && v > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => onOpen(k)}
+                  className="rounded-lg px-2 py-0.5 tabular-nums underline decoration-dotted underline-offset-4 hover:bg-slate-100"
+                  title={`Показать список: ${labels[k] || k}`}
+                >
+                  {v}
+                </button>
+              ) : v}
+            </td>
           </tr>
         ))}
       </tbody>
     </table>
+  );
+}
+
+function BuyersModal({ open, onClose }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  if (!open) return null;
+  const { title, rows, other } = open;
+  const residents = rows.filter((r) => r.isCompensation).length;
+  const reserved = rows.filter((r) => r.status === 'RESERVED').length;
+  const sub = [
+    `${rows.length} всего`,
+    reserved ? `броней ${reserved}` : null,
+    residents ? `жителей ${residents}` : null,
+  ].filter(Boolean).join(' · ');
+  const unitText = (r) => [r.block, r.unitNumber != null ? `кв. ${r.unitNumber}` : null].filter(Boolean).join(', ') || '—';
+  const th = 'px-3 py-2 text-left text-xs font-semibold text-slate-500';
+  const thr = `${th} text-right`;
+  const td = 'px-3 py-2 align-top';
+  const tdr = `${td} whitespace-nowrap text-right tabular-nums`;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={onClose}>
+      <div className="flex max-h-[90vh] w-full max-w-5xl flex-col rounded-2xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200 p-5">
+          <div>
+            <h3 className="text-lg font-bold text-slate-900">{title}</h3>
+            <p className="mt-0.5 text-xs text-slate-500">{sub}. Подписанные договоры и брони.</p>
+          </div>
+          <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xl leading-none text-slate-500 hover:bg-slate-100" aria-label="Закрыть">×</button>
+        </div>
+        <div className="overflow-auto">
+          <table className="min-w-full text-sm">
+            <thead className="sticky top-0 bg-slate-50">
+              <tr>
+                <th className={th}>Клиент</th>
+                <th className={th}>Договор</th>
+                <th className={th}>Дата</th>
+                <th className={th}>Квартира</th>
+                <th className={thr}>Площадь</th>
+                <th className={thr}>Сумма</th>
+                <th className={th}>{other.title}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((r) => (
+                <tr key={r.dealId}>
+                  <td className={`${td} text-slate-900`}>
+                    {r.clientName || '—'}
+                    {r.isCompensation && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Жители</span>}
+                    {r.status === 'RESERVED' && <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">Бронь</span>}
+                  </td>
+                  <td className={`${td} whitespace-nowrap`}>
+                    {r.contractNumber ? (
+                      <a href={`/deals?search=${encodeURIComponent(r.contractNumber)}`} className="text-emerald-700 hover:underline">{r.contractNumber}</a>
+                    ) : <span className="text-slate-400">—</span>}
+                  </td>
+                  <td className={`${td} whitespace-nowrap text-slate-700`}>{dateLabel(r.dealDate)}</td>
+                  <td className={`${td} whitespace-nowrap text-slate-700`}>{unitText(r)}</td>
+                  <td className={tdr}>{r.areaM2 ? `${r.areaM2.toLocaleString('ru-RU')} м²` : '—'}</td>
+                  <td className={`${tdr} font-semibold text-slate-900`}>{usd(r.priceUsd)}</td>
+                  <td className={`${td} whitespace-nowrap text-slate-700`}>{other.labels[r[other.key] || 'UNSPECIFIED'] || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="border-t border-slate-200 font-semibold text-slate-900">
+                <td className={td} colSpan={4}>Итого</td>
+                <td className={tdr}>{`${(Math.round(rows.reduce((a, r) => a + (r.areaM2 || 0), 0) * 100) / 100).toLocaleString('ru-RU')} м²`}</td>
+                <td className={tdr}>{usd(rows.reduce((a, r) => a + (r.priceUsd || 0), 0))}</td>
+                <td className={td} />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -618,6 +708,7 @@ export function ProjectDashboardPage() {
   const [forecastSegment, setForecastSegment] = useState(null);
   const [exporting, setExporting] = useState(false);
   const [contractsOpen, setContractsOpen] = useState(null);
+  const [buyersOpen, setBuyersOpen] = useState(null);
 
   const exportExcel = useCallback(async () => {
     setExporting(true);
@@ -762,11 +853,30 @@ export function ProjectDashboardPage() {
                 })}
               </div>
             </Card>
-            <Card title="Как покупают" sub="Подписанные договоры и брони">
-              <CountTable title="Оплата" data={data.paymentTypes} labels={PAY_TYPES} />
+            <Card title="Как покупают" sub={data.buyers ? 'Подписанные договоры и брони. Нажмите на число, чтобы увидеть людей.' : 'Подписанные договоры и брони'}>
+              <CountTable
+                title="Оплата"
+                data={data.paymentTypes}
+                labels={PAY_TYPES}
+                onOpen={data.buyers ? (k) => setBuyersOpen({
+                  title: `Оплата: ${PAY_TYPES[k] || k}`,
+                  rows: data.buyers.filter((b) => (b.paymentType || 'UNSPECIFIED') === k),
+                  other: { title: 'Канал продажи', key: 'salesSource', labels: SOURCES },
+                }) : undefined}
+              />
               <div className="h-4" />
-              <CountTable title="Канал продажи" data={data.salesSources} labels={SOURCES} />
+              <CountTable
+                title="Канал продажи"
+                data={data.salesSources}
+                labels={SOURCES}
+                onOpen={data.buyers ? (k) => setBuyersOpen({
+                  title: `Канал продажи: ${SOURCES[k] || k}`,
+                  rows: data.buyers.filter((b) => (b.salesSource || 'UNSPECIFIED') === k),
+                  other: { title: 'Оплата', key: 'paymentType', labels: PAY_TYPES },
+                }) : undefined}
+              />
             </Card>
+            <BuyersModal open={buyersOpen} onClose={() => setBuyersOpen(null)} />
           </div>
 
           {data.paymentsPlanFact ? (
