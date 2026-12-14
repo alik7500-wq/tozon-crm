@@ -95,6 +95,144 @@ function SalesTable({ rows }) {
   );
 }
 
+function devClass(n) {
+  if (n < -0.5) return 'text-red-600';
+  if (n > 0.5) return 'text-emerald-700';
+  return 'text-slate-800';
+}
+const signedUsd = (n) => `${n > 0.5 ? '+' : ''}${usd(n)}`;
+
+function PlanFactTable({ rows, onOpen }) {
+  const total = rows.reduce((a, m) => ({ plan: a.plan + (m.planUsd || 0), fact: a.fact + (m.factUsd || 0) }), { plan: 0, fact: 0 });
+  const grid = 'grid grid-cols-[64px_120px_120px_70px_minmax(150px,1fr)] items-center gap-3';
+  const pct = (f, p) => (p > 0 ? `${Math.round((f / p) * 100)}%` : '—');
+  return (
+    <div className="overflow-x-auto">
+      <div className="min-w-[560px] text-sm">
+        <div className={`${grid} border-b border-slate-200 pb-2 text-xs font-semibold text-slate-500`}>
+          <span>Месяц</span>
+          <span className="text-right">По плану</span>
+          <span className="text-right">Фактически</span>
+          <span className="text-right">Выполн.</span>
+          <span className="text-right">Отклонение</span>
+        </div>
+        <div className="divide-y divide-slate-100">
+          {rows.map((m) => (
+            <div key={m.month} className={`${grid} py-1.5`}>
+              <span className="whitespace-nowrap text-slate-600">{monthLabel(m.month)}</span>
+              <span className="whitespace-nowrap text-right tabular-nums text-slate-800">{usd(m.planUsd)}</span>
+              <span className="whitespace-nowrap text-right tabular-nums font-semibold text-slate-900">{usd(m.factUsd)}</span>
+              <span className="whitespace-nowrap text-right tabular-nums text-slate-500">{pct(m.factUsd, m.planUsd)}</span>
+              <span className="text-right">
+                {m.shortfallCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpen(m)}
+                    className={`whitespace-nowrap rounded-lg px-2 py-0.5 text-right tabular-nums font-semibold underline decoration-dotted underline-offset-4 hover:bg-slate-100 ${devClass(m.deviationUsd)}`}
+                    title="Показать клиентов, которые не оплатили по плану"
+                  >
+                    {signedUsd(m.deviationUsd)}
+                    <span className="ml-2 text-xs font-normal text-slate-500 no-underline">{m.shortfallCount} кл.</span>
+                  </button>
+                ) : (
+                  <span className={`whitespace-nowrap px-2 tabular-nums font-semibold ${devClass(m.deviationUsd)}`}>{signedUsd(m.deviationUsd)}</span>
+                )}
+              </span>
+            </div>
+          ))}
+        </div>
+        {rows.length > 0 && (
+          <div className={`${grid} mt-1 border-t border-slate-200 pt-2 font-semibold text-slate-900`}>
+            <span>Итого</span>
+            <span className="whitespace-nowrap text-right tabular-nums">{usd(total.plan)}</span>
+            <span className="whitespace-nowrap text-right tabular-nums">{usd(total.fact)}</span>
+            <span className="whitespace-nowrap text-right tabular-nums text-slate-500">{pct(total.fact, total.plan)}</span>
+            <span className={`whitespace-nowrap px-2 text-right tabular-nums ${devClass(total.fact - total.plan)}`}>{signedUsd(total.fact - total.plan)}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ShortfallModal({ month, asOf, onClose }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  if (!month) return null;
+  const rows = month.shortfall || [];
+  const unitText = (r) => [r.block, r.unitNumber != null ? `кв. ${r.unitNumber}` : null].filter(Boolean).join(', ') || '—';
+  const sum = (f) => rows.reduce((a, r) => a + (r[f] || 0), 0);
+  const th = 'px-3 py-2 text-left text-xs font-semibold text-slate-500';
+  const thr = `${th} text-right`;
+  const td = 'px-3 py-2 align-top';
+  const tdr = `${td} whitespace-nowrap text-right tabular-nums`;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={onClose}>
+      <div className="flex max-h-[90vh] w-full max-w-5xl flex-col rounded-2xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200 p-5">
+          <div>
+            <h3 className="text-lg font-bold text-slate-900">Не оплатили по плану · {monthLabel(month.month)}</h3>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {rows.length} клиентов, недоплата {usd(month.shortfallUsd)}. План: платежи по графику и первый взнос со сроком в этом месяце.
+              Оплачено: деньги, полученные в этом же месяце. Долг сегодня: всё, что должно было поступить до {dateLabel(asOf)}, минус всё оплаченное.
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xl leading-none text-slate-500 hover:bg-slate-100" aria-label="Закрыть">×</button>
+        </div>
+        <div className="overflow-auto">
+          <table className="min-w-full text-sm">
+            <thead className="sticky top-0 bg-slate-50">
+              <tr>
+                <th className={th}>Клиент</th>
+                <th className={th}>Договор</th>
+                <th className={th}>Квартира</th>
+                <th className={th}>Срок</th>
+                <th className={thr}>План</th>
+                <th className={thr}>Оплачено</th>
+                <th className={thr}>Недоплата</th>
+                <th className={thr}>Долг сегодня</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((r) => (
+                <tr key={r.dealId}>
+                  <td className={`${td} text-slate-900`}>{r.clientName || '—'}</td>
+                  <td className={`${td} whitespace-nowrap`}>
+                    <a href={`/deals?search=${encodeURIComponent(r.contractNumber || r.clientName || '')}`} className="text-emerald-700 hover:underline">{r.contractNumber || `#${r.dealId}`}</a>
+                  </td>
+                  <td className={`${td} whitespace-nowrap text-slate-700`}>{unitText(r)}</td>
+                  <td className={`${td} whitespace-nowrap text-slate-700`}>
+                    {(r.dueDates || []).map(dateLabel).join(', ')}
+                    {r.notYetDue && <div className="text-xs text-amber-600">срок ещё не наступил</div>}
+                  </td>
+                  <td className={tdr}>{usd(r.planUsd)}</td>
+                  <td className={tdr}>{usd(r.factUsd)}</td>
+                  <td className={`${tdr} font-semibold text-red-600`}>{usd(r.shortUsd)}</td>
+                  <td className={`${tdr} ${r.debtNowUsd > 0.5 ? 'text-red-600' : 'text-emerald-700'}`}>{r.debtNowUsd > 0.5 ? usd(r.debtNowUsd) : 'нет'}</td>
+                </tr>
+              ))}
+            </tbody>
+            {rows.length > 0 && (
+              <tfoot>
+                <tr className="border-t border-slate-200 font-semibold text-slate-900">
+                  <td className={td} colSpan={4}>Итого</td>
+                  <td className={tdr}>{usd(sum('planUsd'))}</td>
+                  <td className={tdr}>{usd(sum('factUsd'))}</td>
+                  <td className={`${tdr} text-red-600`}>{usd(sum('shortUsd'))}</td>
+                  <td className={tdr} />
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function OtherUnits({ title, unit, st }) {
   if (!st || !st.total) return null;
   return (
@@ -136,6 +274,7 @@ export function ProjectDashboardPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [shortfallMonth, setShortfallMonth] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -239,11 +378,21 @@ export function ProjectDashboardPage() {
             </Card>
           </div>
 
-          <Card title="Поступления от покупателей по месяцам" sub="Активные платежи по подписанным договорам, без аннулированных">
-            <Bars rows={(data.receivedByMonth || []).map((m) => ({
-              key: m.month, label: monthLabel(m.month), value: m.amountUsd, text: usd(m.amountUsd),
-            }))} />
-          </Card>
+          {data.paymentsPlanFact ? (
+            <Card
+              title="Поступления от покупателей по месяцам"
+              sub="План: платежи по графикам и первый взнос в месяце договора. Факт: активные платежи по подписанным договорам, без аннулированных. Нажмите на отклонение, чтобы увидеть, кто не оплатил по плану."
+            >
+              <PlanFactTable rows={data.paymentsPlanFact} onOpen={setShortfallMonth} />
+            </Card>
+          ) : (
+            <Card title="Поступления от покупателей по месяцам" sub="Активные платежи по подписанным договорам, без аннулированных">
+              <Bars rows={(data.receivedByMonth || []).map((m) => ({
+                key: m.month, label: monthLabel(m.month), value: m.amountUsd, text: usd(m.amountUsd),
+              }))} />
+            </Card>
+          )}
+          <ShortfallModal month={shortfallMonth} asOf={data.asOf} onClose={() => setShortfallMonth(null)} /> 
 
           <Card title="Сколько ещё получить по графикам" sub={`Неоплаченные платежи с ${dateLabel(data.asOf)}, всего ${usd(k.futureUsd)}. Просрочка сюда не входит.`}>
             <Bars color="bg-amber-500" rows={(data.futureByQuarter || []).map((q) => ({
