@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, AlertTriangle } from 'lucide-react';
+import { RefreshCw, AlertTriangle, FileSpreadsheet } from 'lucide-react';
 import { api } from '../../api/client';
 import { AnalyticsTabs } from '../../components/AnalyticsTabs';
 
@@ -27,10 +27,13 @@ function Kpi({ title, value, note, danger }) {
   );
 }
 
-function Card({ title, sub, children }) {
+function Card({ title, sub, action, children }) {
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5">
-      <h2 className="text-base font-bold text-slate-900">{title}</h2>
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="text-base font-bold text-slate-900">{title}</h2>
+        {action}
+      </div>
       {sub && <p className="mb-3 mt-0.5 text-xs text-slate-500">{sub}</p>}
       {children}
     </section>
@@ -468,6 +471,42 @@ export function ProjectDashboardPage() {
   const [error, setError] = useState('');
   const [shortfallMonth, setShortfallMonth] = useState(null);
   const [forecastSegment, setForecastSegment] = useState(null);
+  const [exporting, setExporting] = useState(false);
+
+  const exportExcel = useCallback(async () => {
+    setExporting(true);
+    setError('');
+    try {
+      const res = await api.get('/reports/project-dashboard/export.xlsx', { params: { projectId }, responseType: 'blob' });
+      const blob = res instanceof Blob ? res : res?.data;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const name = PROJECTS.find((p) => p.id === projectId)?.label || 'проект';
+      a.href = url;
+      a.download = `Дашборд ${name} ${new Date().toISOString().slice(0, 10)}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setError(e?.response?.data?.message || e?.message || 'Не удалось выгрузить Excel');
+    } finally {
+      setExporting(false);
+    }
+  }, [projectId]);
+
+  const excelIcon = (
+    <button
+      type="button"
+      onClick={exportExcel}
+      disabled={exporting}
+      title="Выгрузить в Excel для печати"
+      aria-label="Выгрузить в Excel"
+      className="shrink-0 rounded-lg border border-emerald-200 p-1.5 text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+    >
+      <FileSpreadsheet className="h-5 w-5" />
+    </button>
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -510,6 +549,15 @@ export function ProjectDashboardPage() {
             className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Обновить
+          </button>
+          <button
+            type="button"
+            onClick={exportExcel}
+            disabled={exporting || !data}
+            title="Выгрузить поступления и прогноз в Excel для печати"
+            className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+          >
+            <FileSpreadsheet className="h-4 w-4" /> {exporting ? 'Готовлю Excel…' : 'Excel'}
           </button>
         </div>
       </div>
@@ -574,6 +622,7 @@ export function ProjectDashboardPage() {
           {data.paymentsPlanFact ? (
             <Card
               title="Поступления от покупателей по месяцам"
+              action={excelIcon}
               sub="План: платежи по графикам и первый взнос в месяце договора. Факт: активные платежи по подписанным договорам, без аннулированных. Нажмите на отклонение, чтобы увидеть, кто не оплатил по плану."
             >
               <PlanFactTable rows={data.paymentsPlanFact} onOpen={setShortfallMonth} />
@@ -596,6 +645,7 @@ export function ProjectDashboardPage() {
           {data.paymentForecast && (
             <Card
               title="Прогноз поступлений на 12 месяцев"
+              action={excelIcon}
               sub={`Сколько реально придёт по графикам, если каждый клиент будет платить так же, как платил до сих пор. Для клиента с тремя и более наступившими платежами берём его собственную долю оплаты, с одним или двумя — среднее между его долей и долей по всем клиентам (сейчас ${pctText(data.paymentForecast.portfolioPaidPercent)}), без истории — долю по всем клиентам. Деньги ставим в те месяцы, в которые клиент обычно платит. Уже накопленный долг ${usd(data.paymentForecast.totals?.debtNowUsd)} сюда не входит. Прогноз верен, только если все полученные деньги внесены в CRM.`}
             >
               <ForecastMonths rows={data.paymentForecast.months || []} />

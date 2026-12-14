@@ -25,7 +25,8 @@ const data = {
   },
 };
 
-vi.mock('../../../api/client', () => ({ api: { get: vi.fn(() => Promise.resolve({ data })) } }));
+const get = vi.fn((url) => (url.endsWith('.xlsx') ? Promise.resolve(new Blob(['x'])) : Promise.resolve({ data })));
+vi.mock('../../../api/client', () => ({ api: { get: (...a) => get(...a) } }));
 
 import { ProjectDashboardPage } from '../ProjectDashboardPage';
 
@@ -42,5 +43,16 @@ describe('Прогноз поступлений', () => {
     expect(within(dialog).queryByText('Анна Исмоилова')).not.toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('Закрыть'));
     expect(screen.queryByText('Бахром Каримов')).not.toBeInTheDocument();
+  });
+
+  it('downloads the dashboard as an Excel file', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    render(<MemoryRouter><ProjectDashboardPage /></MemoryRouter>);
+    await screen.findByText('Прогноз поступлений на 12 месяцев');
+    fireEvent.click(screen.getAllByLabelText('Выгрузить в Excel')[0]);
+    await vi.waitFor(() => expect(click).toHaveBeenCalled());
+    expect(get).toHaveBeenCalledWith('/reports/project-dashboard/export.xlsx', { params: { projectId: 3 }, responseType: 'blob' });
   });
 });
