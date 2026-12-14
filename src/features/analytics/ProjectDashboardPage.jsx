@@ -60,15 +60,18 @@ function Bars({ rows, color = 'bg-emerald-600' }) {
 function SalesTable({ rows, onOpen }) {
   const max = Math.max(1, ...rows.map((m) => m.amountUsd || 0));
   const hasSplit = rows.some((m) => m.salesCount != null);
+  const salesSum = (m) => m.salesAmountUsd ?? m.amountUsd ?? 0;
+  const residentsSum = (m) => m.compensationAmountUsd ?? Math.max(0, (m.amountUsd || 0) - salesSum(m));
   const total = rows.reduce((a, m) => ({
     amount: a.amount + (m.amountUsd || 0),
     sales: a.sales + (m.salesCount ?? m.count ?? 0),
     comp: a.comp + (m.compensationCount || 0),
-    salesAmount: a.salesAmount + (m.salesAmountUsd ?? m.amountUsd ?? 0),
+    salesAmount: a.salesAmount + salesSum(m),
+    compAmount: a.compAmount + residentsSum(m),
     salesArea: a.salesArea + (m.salesAreaM2 ?? m.areaM2 ?? 0),
-  }), { amount: 0, sales: 0, comp: 0, salesAmount: 0, salesArea: 0 });
+  }), { amount: 0, sales: 0, comp: 0, salesAmount: 0, compAmount: 0, salesArea: 0 });
   const grid = hasSplit
-    ? 'grid grid-cols-[64px_minmax(80px,1fr)_130px_90px_110px_110px] items-center gap-3'
+    ? 'grid grid-cols-[64px_minmax(70px,1fr)_120px_70px_110px_70px_100px] items-center gap-3'
     : 'grid grid-cols-[64px_minmax(80px,1fr)_130px_90px_110px] items-center gap-3';
   const countButton = (m, n, kind, label) => (n > 0 ? (
     <button
@@ -82,30 +85,54 @@ function SalesTable({ rows, onOpen }) {
   ) : <span className="px-2 tabular-nums text-slate-400">0</span>);
   return (
     <div className="overflow-x-auto">
-      <div className="min-w-[660px] text-sm">
-        <div className={`${grid} border-b border-slate-200 pb-2 text-xs font-semibold text-slate-500`}>
+      <div className={`${hasSplit ? 'min-w-[760px]' : 'min-w-[660px]'} text-sm`}>
+        {hasSplit && (
+          <div className={`${grid} text-xs font-semibold`}>
+            <span />
+            <span />
+            <span className="col-span-2 border-b border-emerald-200 pb-1 text-center text-emerald-700">Продажи</span>
+            <span className="col-span-2 border-b border-amber-200 pb-1 text-center text-amber-700">Жители</span>
+            <span />
+          </div>
+        )}
+        <div className={`${grid} border-b border-slate-200 pb-2 pt-1 text-xs font-semibold text-slate-500`}>
           <span>Месяц</span>
           <span />
-          <span className="text-right">Сумма договоров</span>
-          <span className="text-right">{hasSplit ? 'Продажи' : 'Договоров'}</span>
-          {hasSplit && <span className="text-right">Компенсация</span>}
+          {hasSplit ? (
+            <>
+              <span className="text-right">Сумма</span>
+              <span className="text-right">Договоров</span>
+              <span className="text-right">Сумма</span>
+              <span className="text-right">Договоров</span>
+            </>
+          ) : (
+            <>
+              <span className="text-right">Сумма договоров</span>
+              <span className="text-right">Договоров</span>
+            </>
+          )}
           <span className="text-right">Цена за м²</span>
         </div>
         <div className="space-y-2 pt-2">
           {rows.map((m) => (
             <div key={m.month} className={grid}>
               <span className="whitespace-nowrap text-slate-600">{monthLabel(m.month)}</span>
-              <div className="h-3.5 overflow-hidden rounded-full bg-slate-100">
-                <div className="h-full rounded-full bg-emerald-600" style={{ width: `${((m.amountUsd || 0) / max) * 100}%` }} />
+              <div className="flex h-3.5 overflow-hidden rounded-full bg-slate-100">
+                <div className="h-full bg-emerald-600" style={{ width: `${(salesSum(m) / max) * 100}%` }} />
+                {hasSplit && residentsSum(m) > 0 && <div className="h-full bg-amber-400" style={{ width: `${(residentsSum(m) / max) * 100}%` }} />}
               </div>
-              <span className="whitespace-nowrap text-right tabular-nums font-semibold text-slate-900">{usd(m.amountUsd)}</span>
               {hasSplit ? (
                 <>
+                  <span className="whitespace-nowrap text-right tabular-nums font-semibold text-slate-900">{usd(salesSum(m))}</span>
                   <span className="text-right">{countButton(m, m.salesCount, 'sales', 'Показать договоры продажи за месяц')}</span>
-                  <span className="text-right">{countButton(m, m.compensationCount, 'compensation', 'Показать договоры компенсации жителям старого дома')}</span>
+                  <span className={`whitespace-nowrap text-right tabular-nums ${residentsSum(m) ? 'text-amber-700' : 'text-slate-400'}`}>{usd(residentsSum(m))}</span>
+                  <span className="text-right">{countButton(m, m.compensationCount, 'compensation', 'Показать договоры с жителями снесённого дома')}</span>
                 </>
               ) : (
-                <span className="whitespace-nowrap text-right tabular-nums text-slate-800">{m.count}</span>
+                <>
+                  <span className="whitespace-nowrap text-right tabular-nums font-semibold text-slate-900">{usd(m.amountUsd)}</span>
+                  <span className="whitespace-nowrap text-right tabular-nums text-slate-800">{m.count}</span>
+                </>
               )}
               <span className="whitespace-nowrap text-right tabular-nums text-slate-800">{m.pricePerM2Usd ? usd(m.pricePerM2Usd) : '—'}</span>
             </div>
@@ -115,9 +142,19 @@ function SalesTable({ rows, onOpen }) {
           <div className={`${grid} mt-2 border-t border-slate-200 pt-2 font-semibold text-slate-900`}>
             <span>Итого</span>
             <span />
-            <span className="whitespace-nowrap text-right tabular-nums">{usd(total.amount)}</span>
-            <span className="whitespace-nowrap px-2 text-right tabular-nums">{total.sales}</span>
-            {hasSplit && <span className="whitespace-nowrap px-2 text-right tabular-nums text-amber-700">{total.comp}</span>}
+            {hasSplit ? (
+              <>
+                <span className="whitespace-nowrap text-right tabular-nums">{usd(total.salesAmount)}</span>
+                <span className="whitespace-nowrap px-2 text-right tabular-nums">{total.sales}</span>
+                <span className="whitespace-nowrap text-right tabular-nums text-amber-700">{usd(total.compAmount)}</span>
+                <span className="whitespace-nowrap px-2 text-right tabular-nums text-amber-700">{total.comp}</span>
+              </>
+            ) : (
+              <>
+                <span className="whitespace-nowrap text-right tabular-nums">{usd(total.amount)}</span>
+                <span className="whitespace-nowrap px-2 text-right tabular-nums">{total.sales}</span>
+              </>
+            )}
             <span className="whitespace-nowrap text-right tabular-nums">{total.salesArea ? usd(total.salesAmount / total.salesArea) : '—'}</span>
           </div>
         )}
@@ -137,7 +174,7 @@ function ContractsModal({ open, onClose }) {
   const all = month.contracts || [];
   const groups = [
     { key: 'sales', title: `Продажи · ${all.filter((c) => !c.isCompensation).length}`, rows: all.filter((c) => !c.isCompensation) },
-    { key: 'compensation', title: `Компенсация жителям снесённого дома · ${all.filter((c) => c.isCompensation).length}`, rows: all.filter((c) => c.isCompensation) },
+    { key: 'compensation', title: `Жители снесённого дома · ${all.filter((c) => c.isCompensation).length}`, rows: all.filter((c) => c.isCompensation) },
   ].sort((a, b) => (a.key === kind ? -1 : b.key === kind ? 1 : 0)).filter((g) => g.rows.length);
   const unitText = (r) => [r.block, r.unitNumber != null ? `кв. ${r.unitNumber}` : null].filter(Boolean).join(', ') || '—';
   const th = 'px-3 py-2 text-left text-xs font-semibold text-slate-500';
@@ -151,7 +188,7 @@ function ContractsModal({ open, onClose }) {
           <div>
             <h3 className="text-lg font-bold text-slate-900">Договоры · {monthLabel(month.month)}</h3>
             <p className="mt-0.5 text-xs text-slate-500">
-              Подписанные договоры по дате договора. Компенсация: квартиры жителям снесённого старого дома, договоры привязаны к делу о переселении.
+              Подписанные договоры по дате договора. Жители: квартиры жителям снесённого старого дома по договорам компенсации.
             </p>
           </div>
           <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xl leading-none text-slate-500 hover:bg-slate-100" aria-label="Закрыть">×</button>
@@ -690,7 +727,7 @@ export function ProjectDashboardPage() {
 
           <Card
             title="Продажи по месяцам"
-            sub="Подписанные договоры по дате договора: на какую сумму и сколько штук. Продажи и компенсация жителям снесённого старого дома показаны отдельно, цена за м² считается только по продажам. Нажмите на число, чтобы увидеть договоры."
+            sub="Подписанные договоры по дате договора: на какую сумму и сколько штук. Продажи и квартиры жителям снесённого старого дома показаны отдельно, цена за м² считается только по продажам. Нажмите на число, чтобы увидеть договоры."
           >
             <SalesTable rows={data.salesByMonth || []} onOpen={setContractsOpen} />
           </Card>
