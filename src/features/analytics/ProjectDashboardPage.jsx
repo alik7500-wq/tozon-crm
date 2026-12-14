@@ -245,6 +245,186 @@ function ShortfallModal({ month, asOf, onClose }) {
   );
 }
 
+const INTERVAL_LABEL = { 1: 'каждый месяц', 2: 'раз в 2 месяца', 3: 'раз в 3 мес. и реже' };
+const pctText = (n) => (n == null ? '—' : `${Math.round(n)}%`);
+
+function ForecastMonths({ rows }) {
+  const total = rows.reduce((a, m) => ({ s: a.s + (m.scheduleUsd || 0), f: a.f + (m.forecastUsd || 0) }), { s: 0, f: 0 });
+  const grid = 'grid grid-cols-[64px_minmax(160px,1fr)_110px_110px_60px_110px] items-center gap-3';
+  const max = Math.max(1, ...rows.map((m) => Math.max(m.scheduleUsd || 0, m.forecastUsd || 0)));
+  const w = (n) => `${Math.min(100, ((n || 0) / max) * 100)}%`;
+  const pct = (f, s) => (s > 0 ? `${Math.round((f / s) * 100)}%` : '—');
+  return (
+    <div className="overflow-x-auto">
+      <div className="min-w-[720px] text-sm">
+        <div className="mb-2 flex items-center gap-4 text-xs text-slate-500">
+          <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-5 rounded-full bg-sky-600" />Прогноз</span>
+          <span className="flex items-center gap-1.5"><span className="inline-block h-3 w-0.5 bg-slate-800" />По графику</span>
+        </div>
+        <div className={`${grid} border-b border-slate-200 pb-2 text-xs font-semibold text-slate-500`}>
+          <span>Месяц</span>
+          <span />
+          <span className="text-right">По графику</span>
+          <span className="text-right">Прогноз</span>
+          <span className="text-right">Доля</span>
+          <span className="text-right">Разница</span>
+        </div>
+        <div className="divide-y divide-slate-100">
+          {rows.map((m) => (
+            <div key={m.month} className={`${grid} py-1.5`}>
+              <span className="whitespace-nowrap text-slate-600">{monthLabel(m.month)}</span>
+              <div className="relative h-3.5 rounded-full bg-slate-100" title={`По графику ${usd(m.scheduleUsd)}, прогноз ${usd(m.forecastUsd)}`}>
+                <div className="absolute inset-y-0 left-0 rounded-full bg-sky-600" style={{ width: w(m.forecastUsd) }} />
+                {m.scheduleUsd > 0 && <div className="absolute -inset-y-0.5 w-0.5 rounded bg-slate-800" style={{ left: `calc(${w(m.scheduleUsd)} - 1px)` }} />}
+              </div>
+              <span className="whitespace-nowrap text-right tabular-nums text-slate-800">{usd(m.scheduleUsd)}</span>
+              <span className="whitespace-nowrap text-right tabular-nums font-semibold text-slate-900">{usd(m.forecastUsd)}</span>
+              <span className="whitespace-nowrap text-right tabular-nums text-slate-500">{pct(m.forecastUsd, m.scheduleUsd)}</span>
+              <span className={`whitespace-nowrap text-right tabular-nums font-semibold ${devClass(m.forecastUsd - m.scheduleUsd)}`}>{signedUsd(m.forecastUsd - m.scheduleUsd)}</span>
+            </div>
+          ))}
+        </div>
+        {rows.length > 0 && (
+          <div className={`${grid} mt-1 border-t border-slate-200 pt-2 font-semibold text-slate-900`}>
+            <span>Итого</span>
+            <span />
+            <span className="whitespace-nowrap text-right tabular-nums">{usd(total.s)}</span>
+            <span className="whitespace-nowrap text-right tabular-nums">{usd(total.f)}</span>
+            <span className="whitespace-nowrap text-right tabular-nums text-slate-500">{pct(total.f, total.s)}</span>
+            <span className={`whitespace-nowrap text-right tabular-nums ${devClass(total.f - total.s)}`}>{signedUsd(total.f - total.s)}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ForecastSegments({ segments, onOpen }) {
+  const th = 'px-3 py-2 text-left text-xs font-semibold text-slate-500';
+  const thr = `${th} text-right`;
+  const tdr = 'px-3 py-2 whitespace-nowrap text-right tabular-nums';
+  const sum = (f) => segments.reduce((a, s) => a + (s[f] || 0), 0);
+  return (
+    <div className="overflow-x-auto">
+      <table className="min-w-[720px] w-full text-sm">
+        <thead className="border-b border-slate-200">
+          <tr>
+            <th className={th}>Как платят</th>
+            <th className={thr}>Клиентов</th>
+            <th className={thr}>Оплатили от графика</th>
+            <th className={thr}>Долг сегодня</th>
+            <th className={thr}>По графику, 12 мес.</th>
+            <th className={thr}>Прогноз</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {segments.map((s) => (
+            <tr key={s.key}>
+              <td className="px-3 py-2">
+                <button
+                  type="button"
+                  onClick={() => onOpen(s)}
+                  disabled={!s.count}
+                  className="font-semibold text-emerald-700 underline decoration-dotted underline-offset-4 hover:text-emerald-800 disabled:text-slate-400 disabled:no-underline"
+                  title="Показать клиентов этой группы"
+                >
+                  {s.label}
+                </button>
+              </td>
+              <td className={tdr}>{s.count}</td>
+              <td className={`${tdr} text-slate-600`}>{pctText(s.paidPercent)}</td>
+              <td className={`${tdr} ${s.debtNowUsd > 0.5 ? 'text-red-600' : 'text-slate-500'}`}>{s.debtNowUsd > 0.5 ? usd(s.debtNowUsd) : 'нет'}</td>
+              <td className={tdr}>{usd(s.scheduleUsd)}</td>
+              <td className={`${tdr} font-semibold text-slate-900`}>{usd(s.forecastUsd)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="border-t border-slate-200 font-semibold text-slate-900">
+            <td className="px-3 py-2">Итого</td>
+            <td className={tdr}>{sum('count')}</td>
+            <td className={tdr} />
+            <td className={`${tdr} text-red-600`}>{usd(sum('debtNowUsd'))}</td>
+            <td className={tdr}>{usd(sum('scheduleUsd'))}</td>
+            <td className={tdr}>{usd(sum('forecastUsd'))}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+function ForecastClientsModal({ segment, clients, onClose }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  if (!segment) return null;
+  const rows = (clients || []).filter((c) => c.segment === segment.key)
+    .sort((a, b) => (b.scheduleUsd || 0) - (a.scheduleUsd || 0));
+  const unitText = (r) => [r.block, r.unitNumber != null ? `кв. ${r.unitNumber}` : null].filter(Boolean).join(', ') || '—';
+  const th = 'px-3 py-2 text-left text-xs font-semibold text-slate-500';
+  const thr = `${th} text-right`;
+  const td = 'px-3 py-2 align-top';
+  const tdr = `${td} whitespace-nowrap text-right tabular-nums`;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={onClose}>
+      <div className="flex max-h-[90vh] w-full max-w-6xl flex-col rounded-2xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200 p-5">
+          <div>
+            <h3 className="text-lg font-bold text-slate-900">{segment.label} · {rows.length} клиентов</h3>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Оплатили: какую долю наступивших платежей рассрочки клиент уже внёс. Как часто: обычный промежуток между месяцами с оплатой.
+              Опоздание: на сколько дней в среднем позже срока. Прогноз: сколько ждём от клиента за 12 месяцев и какая это доля его графика.
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xl leading-none text-slate-500 hover:bg-slate-100" aria-label="Закрыть">×</button>
+        </div>
+        <div className="overflow-auto">
+          <table className="min-w-full text-sm">
+            <thead className="sticky top-0 bg-slate-50">
+              <tr>
+                <th className={th}>Клиент</th>
+                <th className={th}>Договор</th>
+                <th className={th}>Квартира</th>
+                <th className={thr}>Оплатили</th>
+                <th className={th}>Как часто</th>
+                <th className={thr}>Опоздание</th>
+                <th className={th}>Последний платёж</th>
+                <th className={thr}>Долг сегодня</th>
+                <th className={thr}>По графику</th>
+                <th className={thr}>Прогноз</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((r) => (
+                <tr key={r.dealId}>
+                  <td className={`${td} text-slate-900`}>{r.clientName || '—'}</td>
+                  <td className={`${td} whitespace-nowrap`}>
+                    <a href={`/deals?search=${encodeURIComponent(r.contractNumber || r.clientName || '')}`} className="text-emerald-700 hover:underline">{r.contractNumber || `#${r.dealId}`}</a>
+                  </td>
+                  <td className={`${td} whitespace-nowrap text-slate-700`}>{unitText(r)}</td>
+                  <td className={tdr}>{pctText(r.paidPercent)}</td>
+                  <td className={`${td} whitespace-nowrap text-slate-700`}>{INTERVAL_LABEL[r.intervalMonths] || '—'}</td>
+                  <td className={tdr}>{r.avgDelayDays > 0 ? `${Math.round(r.avgDelayDays)} дн.` : '—'}</td>
+                  <td className={`${td} whitespace-nowrap text-slate-700`}>{r.lastPaymentDate ? dateLabel(r.lastPaymentDate) : 'не было'}</td>
+                  <td className={`${tdr} ${r.debtNowUsd > 0.5 ? 'text-red-600' : 'text-emerald-700'}`}>{r.debtNowUsd > 0.5 ? usd(r.debtNowUsd) : 'нет'}</td>
+                  <td className={tdr}>{usd(r.scheduleUsd)}</td>
+                  <td className={`${tdr} font-semibold text-slate-900`}>
+                    {usd(r.forecastUsd)}
+                    <div className="text-xs font-normal text-slate-500">{pctText(r.forecastPercent)}</div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function OtherUnits({ title, unit, st }) {
   if (!st || !st.total) return null;
   return (
@@ -287,6 +467,7 @@ export function ProjectDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [shortfallMonth, setShortfallMonth] = useState(null);
+  const [forecastSegment, setForecastSegment] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -411,6 +592,19 @@ export function ProjectDashboardPage() {
               key: q.quarter, label: quarterLabel(q.quarter), value: q.amountUsd, text: usd(q.amountUsd),
             }))} />
           </Card>
+
+          {data.paymentForecast && (
+            <Card
+              title="Прогноз поступлений на 12 месяцев"
+              sub={`Сколько реально придёт по графикам, если каждый клиент будет платить так же, как платил до сих пор. Для клиента с тремя и более наступившими платежами берём его собственную долю оплаты, с одним или двумя — среднее между его долей и долей по всем клиентам (сейчас ${pctText(data.paymentForecast.portfolioPaidPercent)}), без истории — долю по всем клиентам. Деньги ставим в те месяцы, в которые клиент обычно платит. Уже накопленный долг ${usd(data.paymentForecast.totals?.debtNowUsd)} сюда не входит. Прогноз верен, только если все полученные деньги внесены в CRM.`}
+            >
+              <ForecastMonths rows={data.paymentForecast.months || []} />
+              <div className="mt-5 text-sm font-semibold text-slate-800">Клиенты по тому, как они платят</div>
+              <p className="mb-2 text-xs text-slate-500">Нажмите на группу, чтобы увидеть её клиентов.</p>
+              <ForecastSegments segments={data.paymentForecast.segments || []} onOpen={setForecastSegment} />
+            </Card>
+          )}
+          <ForecastClientsModal segment={forecastSegment} clients={data.paymentForecast?.clients} onClose={() => setForecastSegment(null)} />
 
           <p className="text-xs text-slate-500">
             Брони: {k.reservedCount} на {usd(k.reservedUsd)}. Отменено: {k.cancelledCount} на {usd(k.cancelledUsd)}.
