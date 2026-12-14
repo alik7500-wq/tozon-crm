@@ -92,18 +92,12 @@ export function PrivacyPolicyPage() {
             <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-500">
               <span>
                 <strong className="font-semibold text-slate-700">{doc.effectiveLabel}</strong>{' '}
-                {PRIVACY_POLICY_META.effectiveDate}
+                {lang === 'tg' ? PRIVACY_POLICY_META.effectiveDateTg : PRIVACY_POLICY_META.effectiveDateRu}
               </span>
               <span>
                 <strong className="font-semibold text-slate-700">{doc.updatedLabel}</strong>{' '}
                 {PRIVACY_POLICY_META.lastUpdatedDate}
               </span>
-            </div>
-            <div
-              role="note"
-              className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900"
-            >
-              {doc.draftNotice}
             </div>
           </div>
 
