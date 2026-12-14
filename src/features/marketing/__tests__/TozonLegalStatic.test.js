@@ -43,6 +43,10 @@ describe('M04.4C-P3/P4 — Isolated Static Project tozon-legal (Cloudflare Pages
     expect(pp).toContain('Сиёсати махфият');
     expect(pp).toContain('630019325');
     expect(pp).toContain('+992 92 770 16 13');
+    expect(pp).toContain('href="tel:+992927701613"');
+    expect(pp).toContain('15.12.2026');
+    expect(pp).not.toContain('Устанавливается с даты официальной публикации');
+    expect(pp).not.toContain('Аз санаи нашри расмӣ муайян карда мешавад');
     expect(pp.toLowerCase()).toContain('пардохти қисм ба қисм');
     expect(pp).toContain(
       'Ирсоли дархост маънои розигӣ ба гирифтани паёмҳои таблиғотии номаҳдудро надорад. Ирсоли минбаъдаи паёмҳои таблиғотӣ танҳо бо розигии алоҳидаи шахс иҷозат дода мешавад ва бо аввалин талаби ӯ қатъ мегардад.'
@@ -52,6 +56,7 @@ describe('M04.4C-P3/P4 — Isolated Static Project tozon-legal (Cloudflare Pages
 
     const idx = readFileSync(resolve(LEGAL_DIR, 'index.html'), 'utf8');
     expect(idx).toContain('дафтари корӣ');
+    expect(idx).toContain('href="tel:+992927701613"');
     expect(idx).not.toMatch(/суроғаи воқеии офис/i);
 
     const dd = readFileSync(resolve(LEGAL_DIR, 'data-deletion/index.html'), 'utf8');
@@ -59,6 +64,7 @@ describe('M04.4C-P3/P4 — Isolated Static Project tozon-legal (Cloudflare Pages
     expect(dd).toContain('Тартиби нест кардани маълумоти шахсӣ');
     expect(dd).toContain('30 (тридцати) календарных дней');
     expect(dd).toContain('+992 92 770 16 13');
+    expect(dd).toContain('href="tel:+992927701613"');
     expect(dd).toContain('дафтари фурӯш');
     expect(dd).not.toMatch(/офиси фурӯш/i);
   });

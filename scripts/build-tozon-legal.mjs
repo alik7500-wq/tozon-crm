@@ -7,6 +7,11 @@ const esc = (s) => String(s)
   .replace(/</g, '&lt;')
   .replace(/>/g, '&gt;');
 
+const renderParagraph = (s) => esc(s).replace(
+  /\+992 92 770 16 13/g,
+  '<a class="phone-link" href="tel:+992927701613">+992 92 770 16 13</a>'
+);
+
 function renderDoc(doc, effectiveDate, hidden) {
   const toc = doc.sections
     .map(s => `<li><a href="#${doc.langCode}-${s.id}">${esc(`${s.number}. ${s.title}`)}</a></li>`)
@@ -15,7 +20,7 @@ function renderDoc(doc, effectiveDate, hidden) {
     .map(s => [
       `      <section id="${doc.langCode}-${s.id}">`,
       `        <h2>${esc(`${s.number}. ${s.title}`)}</h2>`,
-      ...s.paragraphs.map(p => `        <p>${esc(p)}</p>`),
+      ...s.paragraphs.map(p => `        <p>${renderParagraph(p)}</p>`),
       '      </section>',
     ].join('\n'))
     .join('\n');
@@ -73,7 +78,7 @@ ${renderDoc(PRIVACY_POLICY_CONTENT.tg, PRIVACY_POLICY_META.effectiveDateTg, true
     </article>
   </main>
   <footer>
-    <div class="footer-inner">© ООО «ТОЗОН» / ҶДММ «ТОЗОН» (TOZON PLAZA) · +992 92 770 16 13</div>
+    <div class="footer-inner">© ООО «ТОЗОН» / ҶДММ «ТОЗОН» (TOZON PLAZA) · <a class="phone-link" href="tel:+992927701613">+992 92 770 16 13</a></div>
   </footer>
   <script src="/legal.js"></script>
 </body>

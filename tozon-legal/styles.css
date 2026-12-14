@@ -100,6 +100,8 @@ p { margin: 0 0 10px; font-size: 15px; color: #334155; }
 .toc ol { margin: 0; padding-left: 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px 18px; font-size: 14px; }
 .toc a, .doc-link { color: var(--ink); text-decoration: none; }
 .toc a:hover, .doc-link:hover { text-decoration: underline; }
+.phone-link { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.phone-link:hover { color: #b45309; }
 .grid-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 22px; }
 .link-box { display: block; border: 1px solid var(--border); border-radius: 12px; padding: 18px; text-decoration: none; color: inherit; background: #f8fafc; transition: border-color 0.15s; }
 .link-box:hover { border-color: var(--ink); background: #ffffff; }

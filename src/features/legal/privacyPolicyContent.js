@@ -10,9 +10,9 @@
  */
 
 export const PRIVACY_POLICY_META = Object.freeze({
-  version: '1.0-p4-final',
-  effectiveDateRu: 'Устанавливается с даты официальной публикации',
-  effectiveDateTg: 'Аз санаи нашри расмӣ муайян карда мешавад',
+  version: '1.0',
+  effectiveDateRu: '15.12.2026',
+  effectiveDateTg: '15.12.2026',
   lastUpdatedDate: '15.12.2026',
 });
 
