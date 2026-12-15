@@ -93,3 +93,25 @@ export async function exportStrategyMediaPlanExcel(id, version = 1) {
   link.remove();
   window.URL.revokeObjectURL(url);
 }
+
+// --- M05.2 Marketing Financial Analytics Dashboard API ---
+
+export async function fetchFinancialAnalyticsDashboard(params = {}) {
+  const response = await api.get('/marketing/analytics/dashboard', { params });
+  return response?.data ?? response;
+}
+
+export async function exportFinancialAnalyticsExcel(params = {}) {
+  const blob = await api.get('/marketing/analytics/export', {
+    params,
+    responseType: 'blob',
+  });
+  const url = window.URL.createObjectURL(new Blob([blob]));
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', `tozon-financial-analytics-${params.currency || 'USD'}.xlsx`);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}

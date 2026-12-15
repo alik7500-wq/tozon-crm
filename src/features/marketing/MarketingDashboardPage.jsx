@@ -42,6 +42,7 @@ import {
   PlannedFeatureSection,
 } from './components/AnalyticsAndSettingsSections';
 import { AiTargetingSection } from './components/AiTargetingSection';
+import { FinancialAnalyticsSection } from './components/FinancialAnalyticsSection';
 
 const TABS = [
   { id: 'overview', label: 'Обзор', icon: LayoutDashboard },
@@ -354,18 +355,7 @@ export function MarketingDashboardPage() {
             />
           )}
 
-          {activeTab === 'finance_roi' && (
-            <PlannedFeatureSection
-              title="Финансовая эффективность (ROAS / ROMI)"
-              stage="M04 / M05"
-              description="Расчёт реальной окупаемости рекламных инвестиций на основе фактических поступлений кассы CRM без изменения финансового ядра."
-              capabilities={[
-                'Contract ROAS и Cash ROAS по каждому ЖК и рекламной кампании',
-                'Стоимость привлечения реального покупателя (CAC)',
-                'Учёт возвратов и агентских комиссий в ROMI',
-              ]}
-            />
-          )}
+          {activeTab === 'finance_roi' && <FinancialAnalyticsSection />}
 
           {activeTab === 'ai_recommendations' && (
             <PlannedFeatureSection
