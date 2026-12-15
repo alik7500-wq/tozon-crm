@@ -44,7 +44,11 @@ function fmtPctRatio(obj) {
 }
 
 export function FinancialAnalyticsSection() {
-  const [subtab, setSubtab] = useState('overview');
+  const [subtab, setSubtab] = useState(() => {
+    if (typeof window === 'undefined') return 'overview';
+    const p = new URLSearchParams(window.location.search).get('subtab');
+    return SUBTABS.some(t => t.id === p) ? p : 'overview';
+  });
   const [filters, setFilters] = useState({
     projectId: 'ALL',
     currency: 'USD',
@@ -127,12 +131,12 @@ export function FinancialAnalyticsSection() {
   const m = dashboard?.overview?.metrics;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 overflow-x-hidden">
       {/* Mandatory Sandbox Badge */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900">
-        <div className="flex items-center gap-2 text-xs font-semibold">
-          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
-          <span>SYNTHETIC DATA / SANDBOX — Демонстрационные финансовые fixtures M05.2 (Production DB не используется, PII отсутствует).</span>
+        <div className="flex min-w-0 items-start gap-2 text-xs font-semibold break-words">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <span className="min-w-0 break-words">SYNTHETIC DATA / SANDBOX — Демонстрационные финансовые fixtures M05.2 (Production DB не используется, PII отсутствует).</span>
         </div>
         <div className="flex items-center gap-2">
           <button

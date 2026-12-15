@@ -50,6 +50,7 @@ import { MarketingDashboardPage } from './features/marketing/MarketingDashboardP
 import { ErrorBoundary } from './components/ErrorBoundary';
 const BuyerEntryPage=React.lazy(()=>import('./features/buyer/BuyerEntryPage'));
 const PrivacyPolicyPage=React.lazy(()=>import('./features/legal/PrivacyPolicyPage'));
+const FinancialAnalyticsPreview=React.lazy(()=>import('./features/marketing/components/FinancialAnalyticsSection'));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -65,6 +66,7 @@ function App() {
   const normalizedPath = window.location.pathname.replace(/\/$/, '');
   if(normalizedPath==='/buyer')return <ErrorBoundary><React.Suspense fallback={<p role="status">TOZON…</p>}><BuyerEntryPage/></React.Suspense></ErrorBoundary>;
   if(normalizedPath==='/privacy-policy')return <ErrorBoundary><React.Suspense fallback={<p role="status">TOZON PLAZA…</p>}><PrivacyPolicyPage/></React.Suspense></ErrorBoundary>;
+  if(import.meta.env.DEV && normalizedPath==='/sandbox-financial-preview')return <ErrorBoundary><div className="min-h-screen bg-slate-50 p-4 sm:p-6"><div className="mx-auto max-w-7xl"><React.Suspense fallback={<p role="status">Loading Sandbox…</p>}><FinancialAnalyticsPreview/></React.Suspense></div></div></ErrorBoundary>;
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
