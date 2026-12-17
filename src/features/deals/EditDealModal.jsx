@@ -3,6 +3,7 @@ import {formatMeasure} from '../../utils/numberDisplay';
 import React, { useState, useEffect } from 'react';
 import { api } from '../../api/client';
 import { VehicleDetailsFields } from './VehicleDetailsFields';
+import { InstallmentTypeChanger } from './InstallmentTypeChanger';
 import { useModalDismiss } from '../../hooks/useModalDismiss';
 import {
   X,
@@ -542,6 +543,13 @@ export const EditDealModal = ({
                   </label>
                   <p className="col-span-2 text-xs text-blue-700">До даты платежа сумма по графику не считается просроченной. Интервал 1 — ежемесячно, 3 — раз в квартал.</p>
                 </div>
+              )}
+              {!amending && ['SIGNED', 'RESERVED'].includes(deal.status) && ['INSTALLMENT', 'PARTIAL_BARTER'].includes(deal.payment_type) && paymentType === deal.payment_type && (
+                <InstallmentTypeChanger
+                  deal={deal}
+                  blockedReason={isDirty ? 'Сначала сохраните или отмените другие изменения в форме, затем смените тип рассрочки.' : ''}
+                  onChanged={(updatedDeal) => { if (onDealUpdated) onDealUpdated(updatedDeal); onClose(); }}
+                />
               )}
               {deal.status === 'RESERVED' && (
                 <div>
