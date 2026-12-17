@@ -34,7 +34,9 @@ export function MessengerShareButtons({ phone, dealId, text, tone = 'light', dis
   const openWhatsapp = () => {
     if (blocked) return;
     setNotice('');
-    openExternal(whatsappUrl(digits, text));
+    // Одна и та же вкладка WhatsApp Web: несколько открытых вкладок WhatsApp не любит.
+    const tab = window.open(whatsappUrl(digits, text), 'tozon_whatsapp_web');
+    if (tab) { try { tab.opener = null; } catch { /* ignore */ } }
   };
   const openTelegram = () => {
     if (blocked) return;
@@ -53,8 +55,8 @@ export function MessengerShareButtons({ phone, dealId, text, tone = 'light', dis
       <div className="flex items-center gap-2">
         <button type="button" onClick={openWhatsapp} disabled={blocked}
           className={`${base} ${dark ? 'border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}
-          title="Открыть чат с клиентом в вашем WhatsApp с этим текстом">
-          <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" /><span>WhatsApp</span>
+          title="Открыть чат с клиентом в WhatsApp Web с этим текстом">
+          <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" /><span>WhatsApp Web</span>
         </button>
         <button type="button" onClick={openTelegram} disabled={blocked}
           className={`${base} ${dark ? 'border border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20' : 'bg-sky-500 text-white hover:bg-sky-600'}`}
@@ -66,7 +68,7 @@ export function MessengerShareButtons({ phone, dealId, text, tone = 'light', dis
         {digits
           ? `+${digits}${country ? ` · ${country}` : ''}${isTajikNumber(digits) ? '' : ' · SMS на этот номер не доходит, отправьте в мессенджер'}`
           : 'Номер клиента не найден: мессенджер предложит выбрать контакт.'}
-        {' '}Отправляете вы сами из своего аккаунта.
+        {' '}Отправляете вы сами: WhatsApp Web уйдёт с номера, под которым вы вошли в браузере.
       </p>
       {notice && <p className={`text-[11px] font-semibold ${dark ? 'text-sky-300' : 'text-sky-700'}`} role="status">{notice}</p>}
     </div>
