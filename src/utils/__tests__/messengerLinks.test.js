@@ -12,7 +12,7 @@ describe('messenger links', () => {
     expect(phoneCountry('79161234567')).toBe('Россия');
   });
   it('builds click-to-chat links', () => {
-    expect(whatsappUrl('79161234567', 'Сумма: 5 $')).toBe('https://wa.me/79161234567?text=%D0%A1%D1%83%D0%BC%D0%BC%D0%B0%3A%205%20%24');
+    expect(whatsappUrl('79161234567', 'Сумма: 5 $')).toBe('https://web.whatsapp.com/send?phone=79161234567&text=%D0%A1%D1%83%D0%BC%D0%BC%D0%B0%3A%205%20%24');
     expect(telegramUrl('79161234567', 'x')).toBe('https://t.me/+79161234567');
   });
 });

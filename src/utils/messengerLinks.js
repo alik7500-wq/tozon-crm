@@ -45,10 +45,15 @@ export function phoneCountry(digits) {
 
 export const isTajikNumber = digits => Boolean(digits && digits.startsWith('992'));
 
-/** WhatsApp: чат с номером и готовым текстом. Без номера — WhatsApp предложит выбрать контакт. */
+/**
+ * WhatsApp Web в браузере: сообщение уходит с того номера, под которым сотрудник вошёл в WhatsApp Web.
+ * Так не важно, сколько приложений WhatsApp стоит на компьютере. Без номера WhatsApp предложит выбрать чат.
+ */
 export function whatsappUrl(digits, text) {
-  const query = text ? `?text=${encodeURIComponent(text)}` : '';
-  return digits ? `https://wa.me/${digits}${query}` : `https://wa.me/${query}`;
+  const params = [];
+  if (digits) params.push(`phone=${digits}`);
+  if (text) params.push(`text=${encodeURIComponent(text)}`);
+  return `https://web.whatsapp.com/send${params.length ? `?${params.join('&')}` : ''}`;
 }
 
 /**
