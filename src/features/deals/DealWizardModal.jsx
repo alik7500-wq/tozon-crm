@@ -8,6 +8,7 @@ import { api } from '../../api/client';
 import { dictionariesApi } from '../../api/dictionaries.api';
 import { useModalDismiss } from '../../hooks/useModalDismiss';
 import { matchSearchQuery } from '../../utils/searchUtils';
+import { InstallmentTypeSelect, InstallmentTypePendingNote, isInstallmentTypeCalculated, INSTALLMENT_TYPE_PENDING_TEXT } from './installmentType';
 import {
   X,
   User,
@@ -160,6 +161,7 @@ export const DealWizardModal = ({
   const [downPaymentAmount, setDownPaymentAmount] = useState(0);
   const [installmentMonths, setInstallmentMonths] = useState(12);
   const [paymentInterval, setPaymentInterval] = useState(1);
+  const [installmentType, setInstallmentType] = useState('ANNUITY');
   const [dealDate, setDealDate] = useState(new Date().toISOString().split('T')[0]);
   const [firstPaymentDate, setFirstPaymentDate] = useState('');
   const [schedule, setSchedule] = useState([]);
@@ -396,7 +398,7 @@ export const DealWizardModal = ({
     : finalPrice;
 
   useEffect(() => {
-    if ((paymentType === 'INSTALLMENT' || paymentType === 'PARTIAL_BARTER') && installmentMonths > 0 && remainingBalance > 0) {
+    if ((paymentType === 'INSTALLMENT' || paymentType === 'PARTIAL_BARTER') && installmentType === 'ANNUITY' && installmentMonths > 0 && remainingBalance > 0) {
       const months = Math.min(240, Math.max(1, parseInt(installmentMonths, 10) || 0));
       const amountScale = appliedDiscount || agreedQuote || isNonResidentialUnit(selectedUnit) ? 100 : 1;
       const amountUnits = Math.round(remainingBalance * amountScale);
@@ -447,7 +449,7 @@ export const DealWizardModal = ({
     } else {
       setSchedule([]);
     }
-  }, [finalPrice, downPaymentAmount, installmentMonths, paymentType, firstPaymentDate, paymentInterval, remainingBalance, barterAmount, selectedUnit?.unit_kind, appliedDiscount, agreedQuote]);
+  }, [finalPrice, downPaymentAmount, installmentMonths, paymentType, firstPaymentDate, paymentInterval, remainingBalance, barterAmount, selectedUnit?.unit_kind, appliedDiscount, agreedQuote, installmentType]);
 
   const isDirty = Boolean(selectedLead || (step > (initialUnit ? 1 : 0)) || Boolean(newLeadData?.full_name?.trim()));
 
@@ -500,6 +502,9 @@ export const DealWizardModal = ({
         return;
       }
     }
+    if (step === 3 && ['INSTALLMENT', 'PARTIAL_BARTER'].includes(paymentType) && !isInstallmentTypeCalculated(installmentType)) {
+      setError(INSTALLMENT_TYPE_PENDING_TEXT); return;
+    }
     if (step === 3 && paymentType === 'INSTALLMENT') {
       if (!Number.isInteger(Number(installmentMonths)) || Number(installmentMonths) < 1 || Number(installmentMonths) > (appliedDiscount?.rule.months || 120)) {
         setError('Укажите срок в пределах выбранного условия скидки'); return;
@@ -537,6 +542,7 @@ export const DealWizardModal = ({
       if (['INSTALLMENT','PARTIAL_BARTER'].includes(paymentType)) {
         if (!firstPaymentDate || firstPaymentDate < dealDate) throw new Error('Укажите дату первого платежа не раньше даты договора');
         if (!Number.isInteger(Number(paymentInterval)) || Number(paymentInterval) < 1 || Number(paymentInterval) > 12) throw new Error('Интервал должен быть от 1 до 12 месяцев');
+        if (!isInstallmentTypeCalculated(installmentType)) throw new Error(INSTALLMENT_TYPE_PENDING_TEXT);
       }
       if (paymentType === 'PARTIAL_BARTER' && (Number(barterAmount) < 0 || Number(barterAmount) > Number(downPaymentAmount))) throw new Error('Стоимость бартера должна входить в первоначальный взнос и не превышать его');
       if (paymentType === 'PARTIAL_BARTER' && recordInitialPayment && Number(barterAmount) > 0) throw new Error('Бартер и денежную доплату оформляйте отдельными ПКО. Отключите автоматическое оформление всего первоначального взноса.');
@@ -580,6 +586,7 @@ export const DealWizardModal = ({
         exchange_rate: needsInitialPayment ? 9.27 : null,
         first_payment_date: firstPaymentDate || null,
         installment_interval_months: Number(paymentInterval) || 1,
+        installment_type: (paymentType === 'INSTALLMENT' || paymentType === 'PARTIAL_BARTER') ? installmentType : 'ANNUITY',
         schedules: (paymentType === 'INSTALLMENT' || paymentType === 'PARTIAL_BARTER') ? schedule : [],
         sales_source: salesSourceForm.salesSource || undefined,
         marketing_partner_id: salesSourceForm.salesSource === 'MARKETER' && salesSourceForm.marketingPartnerId
@@ -1327,6 +1334,7 @@ export const DealWizardModal = ({
             <div className="space-y-4">
               {(paymentType === 'INSTALLMENT' || paymentType === 'PARTIAL_BARTER') ? (
                 <>
+                  <InstallmentTypeSelect value={installmentType} onChange={(v) => { setInstallmentType(v); setError(''); }} />
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -1375,6 +1383,9 @@ export const DealWizardModal = ({
                     <input type="number" min="1" max="12" required disabled={!!appliedDiscount} value={paymentInterval} onChange={e => setPaymentInterval(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 mt-1" />
                     <span className="text-slate-500">1 — ежемесячно, 3 — раз в квартал. До первого срока просрочки нет.</span>
                   </label>
+                  {!isInstallmentTypeCalculated(installmentType) ? (
+                    <InstallmentTypePendingNote type={installmentType} />
+                  ) : (<>
                   {/* Summary row */}
                   <div className="flex items-center justify-between p-3 rounded-xl bg-blue-50/60 border border-blue-200 text-xs">
                     <div>
@@ -1421,6 +1432,7 @@ export const DealWizardModal = ({
                       </table>
                     </div>
                   </div>
+                  </>)}
                 </>
               ) : (
                 <div className="p-8 text-center bg-slate-50 rounded-xl border border-slate-200 space-y-2">
