@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../api/client';
+import { MessengerShareButtons } from './MessengerShareButtons';
 import {
   X,
   Send,
@@ -324,6 +325,15 @@ export function SmsOutboxEventDetailModal({ eventId, isOpen, onClose, onRefreshQ
                   <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-sm font-medium text-slate-100 leading-relaxed break-words shadow-inner">
                     {previewData.text}
                   </div>
+                  {isAwaitingConfirmation && previewData.text && (
+                    <MessengerShareButtons
+                      phone={eventObj.client_phone || eventObj.lead_phone}
+                      dealId={eventObj.deal_id}
+                      text={previewData.text}
+                      tone="dark"
+                      disabled={isSending || isLoading}
+                    />
+                  )}
                 </div>
               )}
 
