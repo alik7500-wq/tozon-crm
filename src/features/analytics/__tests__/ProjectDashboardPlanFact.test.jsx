@@ -13,7 +13,7 @@ const data = {
     { month: '2026-10', planUsd: 1000, factUsd: 1500, deviationUsd: 500, shortfallCount: 0, shortfallUsd: 0, shortfall: [] },
     {
       month: '2026-11', planUsd: 2000, factUsd: 1200, deviationUsd: -800, shortfallCount: 1, shortfallUsd: 800,
-      shortfall: [{ dealId: 7, contractNumber: '0103', clientName: 'Иван Тестов', block: 'Блок А', unitNumber: '38', dueDates: ['2026-11-26'], notYetDue: false, planUsd: 2000, factUsd: 1200, shortUsd: 800, debtNowUsd: 0 }],
+      shortfall: [{ dealId: 7, contractNumber: '0103', clientName: 'Иван Тестов', block: 'Блок А', unitNumber: '38', dueDates: ['2026-11-26'], notYetDue: false, planUsd: 2000, factUsd: 1200, shortUsd: 800, debtNowUsd: 0, salesSource: 'MARKETER' }],
     },
   ],
 };
@@ -33,6 +33,8 @@ describe('Поступления: план, факт, отклонение', () 
     expect(screen.getByText('Иван Тестов')).toBeInTheDocument();
     expect(screen.getByText('Блок А, кв. 38')).toBeInTheDocument();
     expect(screen.getByText('нет')).toBeInTheDocument();
+    expect(screen.getAllByRole('columnheader', { name: 'Канал продаж' }).length).toBe(2);
+    expect(screen.getByText('Через маркетолога')).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('Закрыть'));
     expect(screen.queryByText('Иван Тестов')).not.toBeInTheDocument();
   });

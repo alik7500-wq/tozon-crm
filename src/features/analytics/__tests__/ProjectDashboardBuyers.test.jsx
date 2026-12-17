@@ -40,7 +40,7 @@ describe('Как покупают: списки по клику', () => {
   it('opens the people behind a sales channel', async () => {
     render(<MemoryRouter><ProjectDashboardPage /></MemoryRouter>);
     fireEvent.click(await screen.findByTitle('Показать список: Через маркетолога'));
-    expect(screen.getByText('Канал продажи: Через маркетолога')).toBeInTheDocument();
+    expect(screen.getByText('Канал продаж: Через маркетолога')).toBeInTheDocument();
     expect(screen.getByText('Покупатель Рассрочки')).toBeInTheDocument();
     expect(screen.queryByText('Житель Старого')).not.toBeInTheDocument();
   });

@@ -11,6 +11,7 @@ const PROJECTS = [
 const MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 const PAY_TYPES = { INSTALLMENT: 'Рассрочка', FULL: 'Полная оплата', PARTIAL_BARTER: 'Частично бартер', BARTER: 'Бартер', UNSPECIFIED: 'Не указан' };
 const SOURCES = { DIRECT: 'Напрямую', MARKETER: 'Через маркетолога', UNSPECIFIED: 'Не указан' };
+const sourceLabel = (r) => SOURCES[r.salesSource || 'UNSPECIFIED'] || r.salesSource;
 
 const usd = (n) => `${Math.round(Number(n) || 0).toLocaleString('ru-RU')} $`;
 const monthLabel = (m) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(2, 4)}`;
@@ -290,10 +291,10 @@ function ContractsModal({ open, onClose }) {
     columns: [
       { title: 'Тип', width: 10 }, { title: 'Договор', width: 9 }, { title: 'Дата', width: 11 }, { title: 'Клиент', width: 32 },
       { title: 'Квартира', width: 15 }, { title: 'Площадь', fmt: 'area', width: 10 }, { title: 'Сумма', fmt: 'usd', width: 13 },
-      { title: 'Цена за м²', fmt: 'usd', width: 11 }, { title: 'Оплата', width: 15 },
+      { title: 'Цена за м²', fmt: 'usd', width: 11 }, { title: 'Оплата', width: 15 }, { title: 'Канал продаж', width: 16 },
     ],
-    rows: listRows.map((r) => [r.isCompensation ? 'Жители' : 'Продажа', r.contractNumber || `#${r.dealId}`, dateLabel(r.dealDate), r.clientName || '', unitLabel(r), r.areaM2, r.priceUsd, r.pricePerM2Usd, PAY_TYPES[r.paymentType] || '']),
-    total: ['Итого', null, null, null, null, listRows.reduce((a, r) => a + (r.areaM2 || 0), 0), listRows.reduce((a, r) => a + (r.priceUsd || 0), 0), null, null],
+    rows: listRows.map((r) => [r.isCompensation ? 'Жители' : 'Продажа', r.contractNumber || `#${r.dealId}`, dateLabel(r.dealDate), r.clientName || '', unitLabel(r), r.areaM2, r.priceUsd, r.pricePerM2Usd, PAY_TYPES[r.paymentType] || '', sourceLabel(r)]),
+    total: ['Итого', null, null, null, null, listRows.reduce((a, r) => a + (r.areaM2 || 0), 0), listRows.reduce((a, r) => a + (r.priceUsd || 0), 0), null, null, null],
   };
   const th = 'px-3 py-2 text-left text-xs font-semibold text-slate-500';
   const thr = `${th} text-right`;
@@ -301,7 +302,7 @@ function ContractsModal({ open, onClose }) {
   const tdr = `${td} whitespace-nowrap text-right tabular-nums`;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={onClose}>
-      <div className="flex max-h-[90vh] w-full max-w-5xl flex-col rounded-2xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <div className="flex max-h-[90vh] w-full max-w-6xl flex-col rounded-2xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-4 border-b border-slate-200 p-5">
           <div>
             <h3 className="text-lg font-bold text-slate-900">Договоры · {monthLabel(month.month)}</h3>
@@ -329,6 +330,7 @@ function ContractsModal({ open, onClose }) {
                     <th className={thr}>Сумма</th>
                     <th className={thr}>Цена за м²</th>
                     <th className={th}>Оплата</th>
+                    <th className={th}>Канал продаж</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -344,6 +346,7 @@ function ContractsModal({ open, onClose }) {
                       <td className={`${tdr} font-semibold text-slate-900`}>{usd(r.priceUsd)}</td>
                       <td className={tdr}>{r.pricePerM2Usd ? usd(r.pricePerM2Usd) : '—'}</td>
                       <td className={`${td} whitespace-nowrap text-slate-700`}>{PAY_TYPES[r.paymentType] || '—'}</td>
+                      <td className={`${td} whitespace-nowrap text-slate-700`}>{sourceLabel(r)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -352,7 +355,7 @@ function ContractsModal({ open, onClose }) {
                     <td className={td} colSpan={4}>Итого</td>
                     <td className={tdr}>{`${Math.round(g.rows.reduce((a, r) => a + (r.areaM2 || 0), 0) * 100) / 100} м²`}</td>
                     <td className={tdr}>{usd(g.rows.reduce((a, r) => a + (r.priceUsd || 0), 0))}</td>
-                    <td className={tdr} colSpan={2} />
+                    <td className={tdr} colSpan={3} />
                   </tr>
                 </tfoot>
               </table>
@@ -452,10 +455,10 @@ function ShortfallModal({ month, asOf, onClose }) {
     landscape: true,
     columns: [
       { title: 'Клиент', width: 32 }, { title: 'Договор', width: 9 }, { title: 'Квартира', width: 15 }, { title: 'Срок', width: 14 },
-      { title: 'План', fmt: 'usd', width: 12 }, { title: 'Оплачено', fmt: 'usd', width: 12 }, { title: 'Недоплата', fmt: 'usd', width: 12 }, { title: 'Долг сегодня', fmt: 'usd', width: 13 },
+      { title: 'План', fmt: 'usd', width: 12 }, { title: 'Оплачено', fmt: 'usd', width: 12 }, { title: 'Недоплата', fmt: 'usd', width: 12 }, { title: 'Долг сегодня', fmt: 'usd', width: 13 }, { title: 'Канал продаж', width: 16 },
     ],
-    rows: rows.map((r) => [r.clientName || '', r.contractNumber || `#${r.dealId}`, unitLabel(r), `${(r.dueDates || []).map(dateLabel).join(', ')}${r.notYetDue ? ' (срок ещё не наступил)' : ''}`, r.planUsd, r.factUsd, r.shortUsd, r.debtNowUsd > 0.5 ? r.debtNowUsd : 0]),
-    total: ['Итого', null, null, null, sum('planUsd'), sum('factUsd'), sum('shortUsd'), null],
+    rows: rows.map((r) => [r.clientName || '', r.contractNumber || `#${r.dealId}`, unitLabel(r), `${(r.dueDates || []).map(dateLabel).join(', ')}${r.notYetDue ? ' (срок ещё не наступил)' : ''}`, r.planUsd, r.factUsd, r.shortUsd, r.debtNowUsd > 0.5 ? r.debtNowUsd : 0, sourceLabel(r)]),
+    total: ['Итого', null, null, null, sum('planUsd'), sum('factUsd'), sum('shortUsd'), null, null],
   };
   const th = 'px-3 py-2 text-left text-xs font-semibold text-slate-500';
   const thr = `${th} text-right`;
@@ -463,7 +466,7 @@ function ShortfallModal({ month, asOf, onClose }) {
   const tdr = `${td} whitespace-nowrap text-right tabular-nums`;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={onClose}>
-      <div className="flex max-h-[90vh] w-full max-w-5xl flex-col rounded-2xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <div className="flex max-h-[90vh] w-full max-w-6xl flex-col rounded-2xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-4 border-b border-slate-200 p-5">
           <div>
             <h3 className="text-lg font-bold text-slate-900">Не оплатили по плану · {monthLabel(month.month)}</h3>
@@ -489,6 +492,7 @@ function ShortfallModal({ month, asOf, onClose }) {
                 <th className={thr}>Оплачено</th>
                 <th className={thr}>Недоплата</th>
                 <th className={thr}>Долг сегодня</th>
+                <th className={th}>Канал продаж</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -507,6 +511,7 @@ function ShortfallModal({ month, asOf, onClose }) {
                   <td className={tdr}>{usd(r.factUsd)}</td>
                   <td className={`${tdr} font-semibold text-red-600`}>{usd(r.shortUsd)}</td>
                   <td className={`${tdr} ${r.debtNowUsd > 0.5 ? 'text-red-600' : 'text-emerald-700'}`}>{r.debtNowUsd > 0.5 ? usd(r.debtNowUsd) : 'нет'}</td>
+                  <td className={`${td} whitespace-nowrap text-slate-700`}>{sourceLabel(r)}</td>
                 </tr>
               ))}
             </tbody>
@@ -517,7 +522,7 @@ function ShortfallModal({ month, asOf, onClose }) {
                   <td className={tdr}>{usd(sum('planUsd'))}</td>
                   <td className={tdr}>{usd(sum('factUsd'))}</td>
                   <td className={`${tdr} text-red-600`}>{usd(sum('shortUsd'))}</td>
-                  <td className={tdr} />
+                  <td className={tdr} colSpan={2} />
                 </tr>
               </tfoot>
             )}
@@ -654,10 +659,10 @@ function ForecastClientsModal({ segment, clients, onClose }) {
     columns: [
       { title: 'Клиент', width: 30 }, { title: 'Договор', width: 9 }, { title: 'Квартира', width: 14 }, { title: 'Оплатили', fmt: 'pct', width: 9 },
       { title: 'Как часто', width: 14 }, { title: 'Опоздание, дн.', fmt: 'int', width: 10 }, { title: 'Последний платёж', width: 12 },
-      { title: 'Долг сегодня', fmt: 'usd', width: 12 }, { title: 'По графику', fmt: 'usd', width: 12 }, { title: 'Прогноз', fmt: 'usd', width: 12 }, { title: 'Доля графика', fmt: 'pct', width: 9 },
+      { title: 'Долг сегодня', fmt: 'usd', width: 12 }, { title: 'По графику', fmt: 'usd', width: 12 }, { title: 'Прогноз', fmt: 'usd', width: 12 }, { title: 'Доля графика', fmt: 'pct', width: 9 }, { title: 'Канал продаж', width: 16 },
     ],
-    rows: rows.map((r) => [r.clientName || '', r.contractNumber || `#${r.dealId}`, unitLabel(r), r.paidPercent == null ? null : r.paidPercent / 100, INTERVAL_LABEL[r.intervalMonths] || '', r.avgDelayDays > 0 ? r.avgDelayDays : null, r.lastPaymentDate ? dateLabel(r.lastPaymentDate) : 'не было', r.debtNowUsd > 0.5 ? r.debtNowUsd : 0, r.scheduleUsd, r.forecastUsd, r.forecastPercent == null ? null : r.forecastPercent / 100]),
-    total: ['Итого', null, null, null, null, null, null, fsum('debtNowUsd'), fsum('scheduleUsd'), fsum('forecastUsd'), null],
+    rows: rows.map((r) => [r.clientName || '', r.contractNumber || `#${r.dealId}`, unitLabel(r), r.paidPercent == null ? null : r.paidPercent / 100, INTERVAL_LABEL[r.intervalMonths] || '', r.avgDelayDays > 0 ? r.avgDelayDays : null, r.lastPaymentDate ? dateLabel(r.lastPaymentDate) : 'не было', r.debtNowUsd > 0.5 ? r.debtNowUsd : 0, r.scheduleUsd, r.forecastUsd, r.forecastPercent == null ? null : r.forecastPercent / 100, sourceLabel(r)]),
+    total: ['Итого', null, null, null, null, null, null, fsum('debtNowUsd'), fsum('scheduleUsd'), fsum('forecastUsd'), null, null],
   };
   const unitText = (r) => [r.block, r.unitNumber != null ? `кв. ${r.unitNumber}` : null].filter(Boolean).join(', ') || '—';
   const th = 'px-3 py-2 text-left text-xs font-semibold text-slate-500';
@@ -694,6 +699,7 @@ function ForecastClientsModal({ segment, clients, onClose }) {
                 <th className={thr}>Долг сегодня</th>
                 <th className={thr}>По графику</th>
                 <th className={thr}>Прогноз</th>
+                <th className={th}>Канал продаж</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -714,6 +720,7 @@ function ForecastClientsModal({ segment, clients, onClose }) {
                     {usd(r.forecastUsd)}
                     <div className="text-xs font-normal text-slate-500">{pctText(r.forecastPercent)}</div>
                   </td>
+                  <td className={`${td} whitespace-nowrap text-slate-700`}>{sourceLabel(r)}</td>
                 </tr>
               ))}
             </tbody>
@@ -778,7 +785,7 @@ function BuyersModal({ open, onClose }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   if (!open) return null;
-  const { title, rows, other } = open;
+  const { title, rows } = open;
   const residents = rows.filter((r) => r.isCompensation).length;
   const reserved = rows.filter((r) => r.status === 'RESERVED').length;
   const sub = [
@@ -793,10 +800,10 @@ function BuyersModal({ open, onClose }) {
     landscape: true,
     columns: [
       { title: 'Клиент', width: 32 }, { title: 'Тип', width: 10 }, { title: 'Статус', width: 9 }, { title: 'Договор', width: 9 }, { title: 'Дата', width: 11 },
-      { title: 'Квартира', width: 15 }, { title: 'Площадь', fmt: 'area', width: 10 }, { title: 'Сумма', fmt: 'usd', width: 13 }, { title: other.title, width: 16 },
+      { title: 'Квартира', width: 15 }, { title: 'Площадь', fmt: 'area', width: 10 }, { title: 'Сумма', fmt: 'usd', width: 13 }, { title: 'Оплата', width: 15 }, { title: 'Канал продаж', width: 16 },
     ],
-    rows: rows.map((r) => [r.clientName || '', r.isCompensation ? 'Жители' : 'Продажа', r.status === 'RESERVED' ? 'Бронь' : 'Договор', r.contractNumber || '', dateLabel(r.dealDate), unitLabel(r), r.areaM2, r.priceUsd, other.labels[r[other.key] || 'UNSPECIFIED'] || '']),
-    total: ['Итого', null, null, null, null, null, rows.reduce((a, r) => a + (r.areaM2 || 0), 0), rows.reduce((a, r) => a + (r.priceUsd || 0), 0), null],
+    rows: rows.map((r) => [r.clientName || '', r.isCompensation ? 'Жители' : 'Продажа', r.status === 'RESERVED' ? 'Бронь' : 'Договор', r.contractNumber || '', dateLabel(r.dealDate), unitLabel(r), r.areaM2, r.priceUsd, PAY_TYPES[r.paymentType || 'UNSPECIFIED'] || '', sourceLabel(r)]),
+    total: ['Итого', null, null, null, null, null, rows.reduce((a, r) => a + (r.areaM2 || 0), 0), rows.reduce((a, r) => a + (r.priceUsd || 0), 0), null, null],
   };
   const th = 'px-3 py-2 text-left text-xs font-semibold text-slate-500';
   const thr = `${th} text-right`;
@@ -804,7 +811,7 @@ function BuyersModal({ open, onClose }) {
   const tdr = `${td} whitespace-nowrap text-right tabular-nums`;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={onClose}>
-      <div className="flex max-h-[90vh] w-full max-w-5xl flex-col rounded-2xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <div className="flex max-h-[90vh] w-full max-w-6xl flex-col rounded-2xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-4 border-b border-slate-200 p-5">
           <div>
             <h3 className="text-lg font-bold text-slate-900">{title}</h3>
@@ -825,7 +832,8 @@ function BuyersModal({ open, onClose }) {
                 <th className={th}>Квартира</th>
                 <th className={thr}>Площадь</th>
                 <th className={thr}>Сумма</th>
-                <th className={th}>{other.title}</th>
+                <th className={th}>Оплата</th>
+                <th className={th}>Канал продаж</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -845,7 +853,8 @@ function BuyersModal({ open, onClose }) {
                   <td className={`${td} whitespace-nowrap text-slate-700`}>{unitText(r)}</td>
                   <td className={tdr}>{r.areaM2 ? `${r.areaM2.toLocaleString('ru-RU')} м²` : '—'}</td>
                   <td className={`${tdr} font-semibold text-slate-900`}>{usd(r.priceUsd)}</td>
-                  <td className={`${td} whitespace-nowrap text-slate-700`}>{other.labels[r[other.key] || 'UNSPECIFIED'] || '—'}</td>
+                  <td className={`${td} whitespace-nowrap text-slate-700`}>{PAY_TYPES[r.paymentType || 'UNSPECIFIED'] || '—'}</td>
+                  <td className={`${td} whitespace-nowrap text-slate-700`}>{sourceLabel(r)}</td>
                 </tr>
               ))}
             </tbody>
@@ -854,7 +863,7 @@ function BuyersModal({ open, onClose }) {
                 <td className={td} colSpan={4}>Итого</td>
                 <td className={tdr}>{`${(Math.round(rows.reduce((a, r) => a + (r.areaM2 || 0), 0) * 100) / 100).toLocaleString('ru-RU')} м²`}</td>
                 <td className={tdr}>{usd(rows.reduce((a, r) => a + (r.priceUsd || 0), 0))}</td>
-                <td className={td} />
+                <td className={td} colSpan={2} />
               </tr>
             </tfoot>
           </table>
@@ -1028,18 +1037,16 @@ export function ProjectDashboardPage() {
                 onOpen={data.buyers ? (k) => setBuyersOpen({
                   title: `Оплата: ${PAY_TYPES[k] || k}`,
                   rows: data.buyers.filter((b) => (b.paymentType || 'UNSPECIFIED') === k),
-                  other: { title: 'Канал продажи', key: 'salesSource', labels: SOURCES },
                 }) : undefined}
               />
               <div className="h-4" />
               <CountTable
-                title="Канал продажи"
+                title="Канал продаж"
                 data={data.salesSources}
                 labels={SOURCES}
                 onOpen={data.buyers ? (k) => setBuyersOpen({
-                  title: `Канал продажи: ${SOURCES[k] || k}`,
+                  title: `Канал продаж: ${SOURCES[k] || k}`,
                   rows: data.buyers.filter((b) => (b.salesSource || 'UNSPECIFIED') === k),
-                  other: { title: 'Оплата', key: 'paymentType', labels: PAY_TYPES },
                 }) : undefined}
               />
             </Card>
