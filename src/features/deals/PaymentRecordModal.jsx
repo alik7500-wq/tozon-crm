@@ -91,7 +91,10 @@ export const PaymentRecordModal = ({
         .catch(() => {});
 
       // deal_income: кассы для ПКО из сделки, включая кассы «только для ПКО из сделки»
-      dictionariesApi.getItems('CASH_DESK', { purpose: 'deal_income' })
+      // По чужой сделке своего проекта — только кассы «только для ПКО из сделки».
+      dictionariesApi.getItems('CASH_DESK', deal?.project_read_only
+        ? { purpose: 'deal_income', deal_scope: 'other' }
+        : { purpose: 'deal_income' })
         .then(items => {
           if (items && items.length > 0) setCashDesksDict(items);
         })

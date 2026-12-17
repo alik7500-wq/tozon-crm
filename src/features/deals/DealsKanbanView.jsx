@@ -1,3 +1,4 @@
+import { canRecordDealPayment } from '../../utils/permissions';
 import { getUnitTitle, getUnitKindLabel } from '../../utils/unitKind';
 import {formatMeasure} from '../../utils/numberDisplay';
 import React from 'react';
@@ -226,7 +227,7 @@ export const DealsKanbanView = ({
                             </button>
                           )}
 
-                          {!deal.project_read_only && deal.status !== 'CANCELLED' && remaining > 0 && onOpenPayment && (
+                          {(!deal.project_read_only || (deal.status === 'SIGNED' && canRecordDealPayment(user))) && deal.status !== 'CANCELLED' && remaining > 0 && onOpenPayment && (
                             <button
                               onClick={() => onOpenPayment(deal)}
                               className="rounded p-1 text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"

@@ -1,3 +1,4 @@
+import { canRecordDealPayment } from '../../utils/permissions';
 import { PROJECT_CUSTOMER_VIEW } from '../../utils/projectCustomers';
 import { getUnitTitle, getUnitKindLabel } from '../../utils/unitKind';
 import {formatMeasure} from '../../utils/numberDisplay';
@@ -108,6 +109,8 @@ export const DealDrawer = ({
   const isAdmin = user?.role === 'ADMIN';
   const [deal, setDeal] = useState(null);
   const readOnly = Boolean(deal?.project_read_only);
+  // По чужой сделке своего проекта менеджер с правом «ПКО из сделки» может только принять оплату.
+  const canTakePayment = !readOnly || (deal?.status === 'SIGNED' && canRecordDealPayment(user));
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -488,7 +491,7 @@ export const DealDrawer = ({
                   </>
                 )}
 
-                {!readOnly && deal.status !== 'CANCELLED' && remainingDebt > 0 && (
+                {canTakePayment && deal.status !== 'CANCELLED' && remainingDebt > 0 && (
                   <button
                     onClick={() => handleOpenPayment(null)}
                     className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-500 to-cyan-500 px-4 py-2 text-xs font-bold text-white shadow-md hover:from-blue-600 hover:to-cyan-600 transition cursor-pointer"
@@ -1011,7 +1014,7 @@ export const DealDrawer = ({
                       <span>{isPkoHistoryOpen ? 'Скрыть историю' : 'История поступлений'}</span>
                     </button>}
 
-                    {!readOnly && remainingDebt > 0 && (
+                    {canTakePayment && remainingDebt > 0 && (
                       <button
                         onClick={() => handleOpenPayment(null)}
                         className="flex items-center gap-1 rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100 border border-blue-200 transition cursor-pointer"
@@ -1087,7 +1090,7 @@ export const DealDrawer = ({
                                   {getScheduleStatusBadge(s.status)}
                                 </td>
                                 <td className="py-2.5 px-3 text-right">
-                                  {remain > 0 ? !readOnly && (
+                                  {remain > 0 ? canTakePayment && (
                                     <button
                                       onClick={() => handleOpenPayment(s.id)}
                                       className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer"
@@ -1338,7 +1341,7 @@ export const DealDrawer = ({
                   </p>
                 </div>
 
-                {!readOnly && remainingDebt > 0 && (
+                {canTakePayment && remainingDebt > 0 && (
                   <button
                     onClick={() => handleOpenPayment(null)}
                     className="flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 shadow-xs transition cursor-pointer"

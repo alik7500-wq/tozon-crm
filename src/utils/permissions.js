@@ -254,3 +254,8 @@ export const canWriteSection = (user, permission) => {
   if (user.permissions?.includes(ACCESS_PROFILE)) return hasPermission(user, row?.writeKey || permission);
   return hasPermission(user, row?.legacyWrite || row?.writeKey || permission);
 };
+
+// Менеджер с правом «ПКО из сделки» может принять оплату и по чужой подписанной сделке своего проекта
+// (наличными, в кассу «только для ПКО из сделки»), хотя саму сделку видит только для чтения.
+export const canRecordDealPayment = (user) =>
+  ['SALES_MANAGER', 'MANAGER'].includes(user?.role) && hasPermission(user, 'deals.payments.write');

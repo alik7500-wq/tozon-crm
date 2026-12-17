@@ -1,3 +1,4 @@
+import { canRecordDealPayment } from '../../utils/permissions';
 import { useAuth } from '../auth/AuthContext';
 import { customerProjectOptions } from '../../utils/projectCustomers';
 import React, { useState, useEffect } from 'react';
@@ -557,9 +558,9 @@ export const PaymentCalendarPage = () => {
                       {/* Действие */}
                       <td className="p-3.5 text-right pr-5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1.5">
-                          {item.status !== 'PAID' && !item.project_read_only && (
+                          {item.status !== 'PAID' && (!item.project_read_only || canRecordDealPayment(user)) && (
                             <button
-                              onClick={() => setSelectedDealForPayment({ id: item.deal_id, currency: item.currency })}
+                              onClick={() => setSelectedDealForPayment({ id: item.deal_id, currency: item.currency, project_read_only: Boolean(item.project_read_only) })}
                               className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs transition cursor-pointer flex items-center gap-1"
                               title="Принять платёж"
                             >
