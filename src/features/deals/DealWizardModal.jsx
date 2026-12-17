@@ -8,7 +8,7 @@ import { api } from '../../api/client';
 import { dictionariesApi } from '../../api/dictionaries.api';
 import { useModalDismiss } from '../../hooks/useModalDismiss';
 import { matchSearchQuery } from '../../utils/searchUtils';
-import { InstallmentTypeSelect, InstallmentTypePendingNote, isInstallmentTypeCalculated, INSTALLMENT_TYPE_PENDING_TEXT } from './installmentType';
+import { InstallmentTypeSelect, InstallmentTypePendingNote, isInstallmentTypeCalculated, INSTALLMENT_TYPE_PENDING_TEXT, HybridSettingsFields, HYBRID_DEFAULTS, buildHybridAmounts, hybridSettingsError } from './installmentType';
 import {
   X,
   User,
@@ -37,6 +37,12 @@ import { VehicleDetailsFields } from './VehicleDetailsFields';
 import { DealSalesSourceBlock } from './DealSalesSourceBlock';
 import { PassportScannerModal } from '../documents/PassportScannerModal';
 import { signedBuyerLeads } from '../../utils/buyerEligibility';
+
+const formatScheduleAmount = (minor) => {
+  const value = Number(minor) / 100;
+  const fraction = Number(minor) % 100 !== 0;
+  return value.toLocaleString(undefined, { minimumFractionDigits: fraction ? 2 : 0, maximumFractionDigits: 2 });
+};
 
 export const DealWizardModal = ({
   isOpen,
@@ -162,6 +168,9 @@ export const DealWizardModal = ({
   const [installmentMonths, setInstallmentMonths] = useState(12);
   const [paymentInterval, setPaymentInterval] = useState(1);
   const [installmentType, setInstallmentType] = useState('ANNUITY');
+  const [hybridShare, setHybridShare] = useState(HYBRID_DEFAULTS.regularSharePercent);
+  const [hybridEvery, setHybridEvery] = useState(HYBRID_DEFAULTS.topUpEveryMonths);
+  const hybridError = installmentType === 'HYBRID' ? hybridSettingsError(hybridShare, hybridEvery) : '';
   const [dealDate, setDealDate] = useState(new Date().toISOString().split('T')[0]);
   const [firstPaymentDate, setFirstPaymentDate] = useState('');
   const [schedule, setSchedule] = useState([]);
@@ -398,12 +407,16 @@ export const DealWizardModal = ({
     : finalPrice;
 
   useEffect(() => {
-    if ((paymentType === 'INSTALLMENT' || paymentType === 'PARTIAL_BARTER') && installmentType === 'ANNUITY' && installmentMonths > 0 && remainingBalance > 0) {
+    if ((paymentType === 'INSTALLMENT' || paymentType === 'PARTIAL_BARTER') && isInstallmentTypeCalculated(installmentType) && !hybridError && installmentMonths > 0 && remainingBalance > 0) {
       const months = Math.min(240, Math.max(1, parseInt(installmentMonths, 10) || 0));
       const amountScale = appliedDiscount || agreedQuote || isNonResidentialUnit(selectedUnit) ? 100 : 1;
       const amountUnits = Math.round(remainingBalance * amountScale);
       const base = Math.floor(amountUnits / months);
       const remainder = amountUnits % months;
+      // Hybrid amounts are always in cents, exactly as in the owner's sample schedule.
+      const hybridAmounts = installmentType === 'HYBRID'
+        ? buildHybridAmounts(Math.round(remainingBalance * 100), months, Number(hybridShare), Number(hybridEvery))
+        : null;
 
       // Safely parse firstPaymentDate with fallback to today + 30 days if invalid/partial
       let startYear, startMonth, startDay;
@@ -441,7 +454,7 @@ export const DealWizardModal = ({
         items.push({
           payment_number: i,
           due_date: dueDateStr,
-          amount_minor: Math.round(amount * 100),
+          amount_minor: hybridAmounts ? hybridAmounts[i - 1] : Math.round(amount * 100),
           status: 'UPCOMING',
         });
       }
@@ -449,7 +462,7 @@ export const DealWizardModal = ({
     } else {
       setSchedule([]);
     }
-  }, [finalPrice, downPaymentAmount, installmentMonths, paymentType, firstPaymentDate, paymentInterval, remainingBalance, barterAmount, selectedUnit?.unit_kind, appliedDiscount, agreedQuote, installmentType]);
+  }, [finalPrice, downPaymentAmount, installmentMonths, paymentType, firstPaymentDate, paymentInterval, remainingBalance, barterAmount, selectedUnit?.unit_kind, appliedDiscount, agreedQuote, installmentType, hybridShare, hybridEvery, hybridError]);
 
   const isDirty = Boolean(selectedLead || (step > (initialUnit ? 1 : 0)) || Boolean(newLeadData?.full_name?.trim()));
 
@@ -505,6 +518,9 @@ export const DealWizardModal = ({
     if (step === 3 && ['INSTALLMENT', 'PARTIAL_BARTER'].includes(paymentType) && !isInstallmentTypeCalculated(installmentType)) {
       setError(INSTALLMENT_TYPE_PENDING_TEXT); return;
     }
+    if (step === 3 && ['INSTALLMENT', 'PARTIAL_BARTER'].includes(paymentType) && hybridError) {
+      setError(hybridError); return;
+    }
     if (step === 3 && paymentType === 'INSTALLMENT') {
       if (!Number.isInteger(Number(installmentMonths)) || Number(installmentMonths) < 1 || Number(installmentMonths) > (appliedDiscount?.rule.months || 120)) {
         setError('Укажите срок в пределах выбранного условия скидки'); return;
@@ -543,6 +559,7 @@ export const DealWizardModal = ({
         if (!firstPaymentDate || firstPaymentDate < dealDate) throw new Error('Укажите дату первого платежа не раньше даты договора');
         if (!Number.isInteger(Number(paymentInterval)) || Number(paymentInterval) < 1 || Number(paymentInterval) > 12) throw new Error('Интервал должен быть от 1 до 12 месяцев');
         if (!isInstallmentTypeCalculated(installmentType)) throw new Error(INSTALLMENT_TYPE_PENDING_TEXT);
+        if (hybridError) throw new Error(hybridError);
       }
       if (paymentType === 'PARTIAL_BARTER' && (Number(barterAmount) < 0 || Number(barterAmount) > Number(downPaymentAmount))) throw new Error('Стоимость бартера должна входить в первоначальный взнос и не превышать его');
       if (paymentType === 'PARTIAL_BARTER' && recordInitialPayment && Number(barterAmount) > 0) throw new Error('Бартер и денежную доплату оформляйте отдельными ПКО. Отключите автоматическое оформление всего первоначального взноса.');
@@ -587,6 +604,9 @@ export const DealWizardModal = ({
         first_payment_date: firstPaymentDate || null,
         installment_interval_months: Number(paymentInterval) || 1,
         installment_type: (paymentType === 'INSTALLMENT' || paymentType === 'PARTIAL_BARTER') ? installmentType : 'ANNUITY',
+        ...((paymentType === 'INSTALLMENT' || paymentType === 'PARTIAL_BARTER') && installmentType === 'HYBRID'
+          ? { installment_settings: { regular_share_percent: Number(hybridShare), top_up_every_months: Number(hybridEvery) } }
+          : {}),
         schedules: (paymentType === 'INSTALLMENT' || paymentType === 'PARTIAL_BARTER') ? schedule : [],
         sales_source: salesSourceForm.salesSource || undefined,
         marketing_partner_id: salesSourceForm.salesSource === 'MARKETER' && salesSourceForm.marketingPartnerId
@@ -1335,6 +1355,11 @@ export const DealWizardModal = ({
               {(paymentType === 'INSTALLMENT' || paymentType === 'PARTIAL_BARTER') ? (
                 <>
                   <InstallmentTypeSelect value={installmentType} onChange={(v) => { setInstallmentType(v); setError(''); }} />
+                  {installmentType === 'HYBRID' && (
+                    <HybridSettingsFields sharePercent={hybridShare} everyMonths={hybridEvery}
+                      onShareChange={(v) => { setHybridShare(v); setError(''); }}
+                      onEveryChange={(v) => { setHybridEvery(v); setError(''); }} />
+                  )}
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -1385,6 +1410,8 @@ export const DealWizardModal = ({
                   </label>
                   {!isInstallmentTypeCalculated(installmentType) ? (
                     <InstallmentTypePendingNote type={installmentType} />
+                  ) : hybridError ? (
+                    <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">{hybridError}</div>
                   ) : (<>
                   {/* Summary row */}
                   <div className="flex items-center justify-between p-3 rounded-xl bg-blue-50/60 border border-blue-200 text-xs">
@@ -1395,7 +1422,16 @@ export const DealWizardModal = ({
                     <div className="text-right">
                       <span className="text-slate-500 block">Платёж по графику:</span>
                       <strong className="text-blue-900 text-sm">
-                        {installmentMonths > 0 ? (
+                        {installmentType === 'HYBRID' ? (
+                          hybridError || schedule.length === 0 ? '—' : (
+                            <>
+                              {formatScheduleAmount(schedule[0].amount_minor)} {currency} в обычный месяц
+                              {schedule.length >= Number(hybridEvery) && (
+                                <span className="block">{formatScheduleAmount(schedule[Number(hybridEvery) - 1].amount_minor)} {currency} каждый {hybridEvery}-й месяц</span>
+                              )}
+                            </>
+                          )
+                        ) : installmentMonths > 0 ? (
                           remainingBalance % installmentMonths === 0
                             ? `${(remainingBalance / installmentMonths).toLocaleString()} ${currency}/платёж.`
                             : `~${(remainingBalance / installmentMonths).toFixed(2)} ${currency}/мес.`
@@ -1424,7 +1460,10 @@ export const DealWizardModal = ({
                               <td className="py-1.5 px-3 font-semibold text-slate-700">№{s.payment_number}</td>
                               <td className="py-1.5 px-3 text-slate-900">{s.due_date}</td>
                               <td className="py-1.5 px-3 text-right font-bold text-slate-900">
-                                {(s.amount_minor / 100).toLocaleString()}
+                                {formatScheduleAmount(s.amount_minor)}
+                                {installmentType === 'HYBRID' && Number(hybridEvery) >= 2 && s.payment_number % Number(hybridEvery) === 0 && (
+                                  <span className="ml-1 text-[10px] font-semibold text-emerald-700">доплата</span>
+                                )}
                               </td>
                             </tr>
                           ))}

@@ -3,16 +3,63 @@ import { AlertTriangle } from 'lucide-react';
 
 // Installment schedule types offered in the deal wizard.
 // ANNUITY is the existing method: equal payments on the remaining balance.
-// HYBRID and INCREASING_BALANCE are listed but not calculated yet.
+// HYBRID: share of the base payment in ordinary months, top-up every N-th month.
+// INCREASING_BALANCE is listed but not calculated yet.
 export const INSTALLMENT_TYPE_OPTIONS = [
   { value: 'ANNUITY', label: 'Аннуитет', hint: 'Остаток делится на равные платежи' },
-  { value: 'HYBRID', label: 'Гибрид', hint: 'Расчёт ещё настраивается' },
+  { value: 'HYBRID', label: 'Гибрид', hint: 'В обычные месяцы часть платежа, раз в несколько месяцев доплата до полной суммы' },
   { value: 'INCREASING_BALANCE', label: 'С нарастающим остатком', hint: 'Расчёт ещё настраивается' },
 ];
 
-export const CALCULATED_INSTALLMENT_TYPES = ['ANNUITY'];
+export const CALCULATED_INSTALLMENT_TYPES = ['ANNUITY', 'HYBRID'];
 
-export const INSTALLMENT_TYPE_PENDING_TEXT = 'Расчёт этого типа рассрочки ещё настраивается. Чтобы оформить сделку сейчас, выберите «Аннуитет».';
+export const HYBRID_DEFAULTS = { regularSharePercent: 40, topUpEveryMonths: 6 };
+
+export const hybridSettingsError = (sharePercent, everyMonths) => {
+  const share = Number(sharePercent), every = Number(everyMonths);
+  if (!Number.isFinite(share) || share <= 0 || share >= 100 || Math.round(share * 100) !== share * 100) return 'Доля платежа в обычные месяцы должна быть больше 0% и меньше 100%';
+  if (!Number.isInteger(every) || every < 2 || every > 60) return 'Доплата должна приходиться на каждый 2–60-й месяц';
+  return '';
+};
+
+// Same rule as the server (tozon-backend src/modules/deals/installmentType.js), in cents:
+// base = remaining / months; ordinary month = share·base; every N-th month = (N − (N−1)·share)·base;
+// the last payment closes the balance so the total is exact.
+export function buildHybridAmounts(remainingMinor, months, sharePercent, everyMonths) {
+  const r = Number(remainingMinor), n = Number(months), s = Number(sharePercent) / 100, every = Number(everyMonths);
+  const regular = Math.round((r * s) / n);
+  const topUp = Math.round((r * (every - (every - 1) * s)) / n);
+  const amounts = [];
+  let sum = 0;
+  for (let i = 1; i < n; i++) {
+    const a = i % every === 0 ? topUp : regular;
+    amounts.push(a);
+    sum += a;
+  }
+  amounts.push(r - sum);
+  return amounts;
+}
+
+export function HybridSettingsFields({ sharePercent, everyMonths, onShareChange, onEveryChange }) {
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <label className="block text-xs font-bold text-slate-700">
+        Доля платежа в обычные месяцы, %
+        <input type="number" min="1" max="99" step="1" aria-label="Доля платежа в обычные месяцы" value={sharePercent}
+          onChange={(e) => onShareChange(e.target.value)}
+          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold outline-none focus:border-blue-500" />
+      </label>
+      <label className="block text-xs font-bold text-slate-700">
+        Доплата каждый … месяц
+        <input type="number" min="2" max="60" step="1" aria-label="Доплата каждый месяц" value={everyMonths}
+          onChange={(e) => onEveryChange(e.target.value)}
+          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold outline-none focus:border-blue-500" />
+      </label>
+    </div>
+  );
+}
+
+export const INSTALLMENT_TYPE_PENDING_TEXT = 'Расчёт этого типа рассрочки ещё настраивается. Чтобы оформить сделку сейчас, выберите «Аннуитет» или «Гибрид».';
 
 export const isInstallmentTypeCalculated = (type) => CALCULATED_INSTALLMENT_TYPES.includes(type);
 
