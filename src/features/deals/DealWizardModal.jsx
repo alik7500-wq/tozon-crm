@@ -219,7 +219,7 @@ export const DealWizardModal = ({
     if (!isOpen || !needsInitialPayment) return;
     let cancelled = false;
     setCashDesksLoading(true);
-    dictionariesApi.getItems('CASH_DESK', { purpose: 'income' })
+    dictionariesApi.getItems('CASH_DESK', { purpose: 'deal_income' })
       .then(items => {
         if (cancelled) return;
         if (!Array.isArray(items)) throw new Error('Некорректный список касс');
