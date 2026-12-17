@@ -4,14 +4,15 @@ import { AlertTriangle } from 'lucide-react';
 // Installment schedule types offered in the deal wizard.
 // ANNUITY is the existing method: equal payments on the remaining balance.
 // HYBRID: share of the base payment in ordinary months, top-up every N-th month.
-// INCREASING_BALANCE is listed but not calculated yet.
+// INCREASING_BALANCE: built as an annuity; after a partial payment the shortfall is spread
+// equally over the following months (done on the server when the payment is recorded).
 export const INSTALLMENT_TYPE_OPTIONS = [
   { value: 'ANNUITY', label: 'Аннуитет', hint: 'Остаток делится на равные платежи' },
   { value: 'HYBRID', label: 'Гибрид', hint: 'В обычные месяцы часть платежа, раз в несколько месяцев доплата до полной суммы' },
-  { value: 'INCREASING_BALANCE', label: 'С нарастающим остатком', hint: 'Расчёт ещё настраивается' },
+  { value: 'INCREASING_BALANCE', label: 'С нарастающим остатком', hint: 'График строится как аннуитет. Если клиент внесёт за месяц меньше, недоплата делится поровну на следующие месяцы' },
 ];
 
-export const CALCULATED_INSTALLMENT_TYPES = ['ANNUITY', 'HYBRID'];
+export const CALCULATED_INSTALLMENT_TYPES = ['ANNUITY', 'HYBRID', 'INCREASING_BALANCE'];
 
 export const HYBRID_DEFAULTS = { regularSharePercent: 40, topUpEveryMonths: 6 };
 
@@ -59,7 +60,7 @@ export function HybridSettingsFields({ sharePercent, everyMonths, onShareChange,
   );
 }
 
-export const INSTALLMENT_TYPE_PENDING_TEXT = 'Расчёт этого типа рассрочки ещё настраивается. Чтобы оформить сделку сейчас, выберите «Аннуитет» или «Гибрид».';
+export const INSTALLMENT_TYPE_PENDING_TEXT = 'Расчёт этого типа рассрочки ещё настраивается. Чтобы оформить сделку сейчас, выберите другой тип.';
 
 export const isInstallmentTypeCalculated = (type) => CALCULATED_INSTALLMENT_TYPES.includes(type);
 
