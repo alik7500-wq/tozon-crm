@@ -1,6 +1,7 @@
 import { getUnitTitle } from '../../utils/unitKind';
 import React, { useState, useEffect } from 'react';
 import { api } from '../../api/client';
+import { MessengerShareButtons } from '../../components/sms/MessengerShareButtons';
 import { financeApi } from '../../api/finance.api';
 import { dictionariesApi } from '../../api/dictionaries.api';
 import { useModalDismiss } from '../../hooks/useModalDismiss';
@@ -343,6 +344,14 @@ export const PaymentRecordModal = ({
                     <span>{smsSendLoading ? 'Отправка...' : 'Отправить SMS'}</span>
                   </button>
                 </div>
+                {!smsPreviewError && smsPreviewText && (
+                  <MessengerShareButtons
+                    phone={deal.lead_phone || deal.phone || deal.buyer_phone}
+                    dealId={deal.id}
+                    text={smsPreviewText}
+                    disabled={smsSendLoading || smsPreviewLoading}
+                  />
+                )}
               </>
             )}
           </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../../api/client';
 import { CheckCircle2, Send } from 'lucide-react';
+import { MessengerShareButtons } from './MessengerShareButtons';
 
 export function ContractCongratulationsModal() {
   const [deal, setDeal] = useState(null);
@@ -70,6 +71,7 @@ export function ContractCongratulationsModal() {
         {sent ? <p className="text-sm font-bold text-emerald-700">SMS отправлено</p> : <>
           {preview && !canSend && <p className="text-xs text-amber-700">Отправка недоступна. Статус: {preview.event?.status || 'не определён'}. Проверьте очередь SMS.</p>}
           <button onClick={send} disabled={!canSend || sending || loading} className="w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 text-white font-bold disabled:opacity-50 cursor-pointer"><Send className="h-4 w-4" />{sending ? 'Отправка…' : 'Отправить SMS'}</button>
+          {preview?.text && <MessengerShareButtons phone={preview.phone || deal.lead_phone} dealId={deal.id} text={preview.text} disabled={sending || loading} />}
           {error && !preview && <button onClick={() => load(deal, language)} className="text-sm text-blue-700 cursor-pointer">Повторить загрузку</button>}
         </>}
       </div>
