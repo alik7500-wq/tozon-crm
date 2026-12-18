@@ -1,3 +1,4 @@
+import { PROJECT_CUSTOMER_VIEW } from '../../utils/projectCustomers';
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../api/client';
@@ -72,7 +73,7 @@ export const ClientsPage = () => {
     try {
       setIsLoading(true);
       setError('');
-      const dealsRes = await api.get('/deals', { params: { status: 'SIGNED' } });
+      const dealsRes = await api.get('/deals', { params: { status: 'SIGNED', ...PROJECT_CUSTOMER_VIEW } });
       // A reservation, draft or lead alone never establishes a buyer.
       const deals = (dealsRes.data?.deals || dealsRes.deals || []).filter(isSignedBuyerDeal);
 
@@ -105,6 +106,7 @@ export const ClientsPage = () => {
             unitsList: d.unit_number ? [String(d.unit_number)] : [],
             manager_name: d.manager_name || 'Admin',
             source: 'DEAL',
+            project_read_only: Boolean(d.project_read_only),
             status: d.status || 'SIGNED',
             created_at: d.created_at || d.deal_date || new Date().toISOString(),
           });
@@ -112,6 +114,7 @@ export const ClientsPage = () => {
           // Accumulate totals if client has multiple deals
           const existing = map.get(clientKey);
           existing.dealsCount += 1;
+          existing.project_read_only = existing.project_read_only && Boolean(d.project_read_only);
           existing.totalPurchasesMinor += (d.final_price_minor || 0);
           existing.totalPaidMinor += (d.total_paid_minor || d.paid_amount_minor || 0);
           if (d.contract_number && !existing.contractsList.includes(String(d.contract_number))) {
@@ -315,7 +318,7 @@ export const ClientsPage = () => {
                           </>
                         )}
 
-                        <button
+                        {!c.project_read_only && <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
@@ -326,7 +329,7 @@ export const ClientsPage = () => {
                         >
                           <Pencil className="h-3 w-3" />
                           <span>Изменить</span>
-                        </button>
+                        </button>}
 
                         <button
                           type="button"
@@ -369,7 +372,7 @@ export const ClientsPage = () => {
           client={selectedClient}
           onClose={() => setSelectedClient(null)}
           onClientUpdated={fetchClients}
-          onEditClient={(client) => {
+          onEditClient={selectedClient.project_read_only ? undefined : (client) => {
             setSelectedClient(null);
             setClientToEdit(client);
           }}

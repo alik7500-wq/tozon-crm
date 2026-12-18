@@ -20,8 +20,8 @@ export const visual3dApi = {
   /**
    * Get all mapped entities for a 3D scene
    */
-  async getSceneEntities(sceneId) {
-    const res = await api.get(`/3d-scenes/${sceneId}/entities`);
+  async getSceneEntities(sceneId, options) {
+    const res = await api.get(`/3d-scenes/${sceneId}/entities`, options);
     return res.data?.entities || [];
   },
 

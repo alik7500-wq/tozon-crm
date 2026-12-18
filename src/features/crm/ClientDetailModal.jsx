@@ -1,3 +1,4 @@
+import { PROJECT_CUSTOMER_VIEW } from '../../utils/projectCustomers';
 import {formatMeasure} from '../../utils/numberDisplay';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -58,7 +59,7 @@ export const ClientDetailModal = ({ isOpen, onClose, client, onClientUpdated, on
     setIsLoading(true);
     try {
       // 1. If we have a lead ID, fetch full lead info with notes
-      if (client.lead_id || client.id) {
+      if (!client.project_read_only && (client.lead_id || client.id)) {
         try {
           const leadRes = await api.get(`/leads/${client.lead_id || client.id}`);
           const leadData = leadRes.data?.lead || leadRes.lead;
@@ -70,21 +71,21 @@ export const ClientDetailModal = ({ isOpen, onClose, client, onClientUpdated, on
         }
       }
 
-      // 2. Fetch all deals and filter those belonging to this client (by phone or name)
-      const dealsRes = await api.get('/deals');
+      // Match known clients by lead ID before considering legacy records without one.
+      const dealsRes = await api.get('/deals', { params: PROJECT_CUSTOMER_VIEW });
       const allDeals = dealsRes.data?.deals || dealsRes.deals || [];
-      const matchingDeals = allDeals.filter(
-        (d) =>
-          (client.phone && d.lead_phone && d.lead_phone.replace(/\D/g, '') === client.phone.replace(/\D/g, '')) ||
-          (client.name && d.lead_name && d.lead_name.toLowerCase().trim() === client.name.toLowerCase().trim()) ||
-          (client.lead_id && d.lead_id === client.lead_id)
-      );
+      const matchingDeals = allDeals.filter(deal => {
+        if (client.lead_id != null) return String(deal.lead_id) === String(client.lead_id);
+        if (deal.lead_id != null) return false;
+        const phone = client.phone?.replace(/\D/g, '');
+        return phone && deal.lead_phone?.replace(/\D/g, '') === phone;
+      });
 
       // Fetch detailed schedules & payments for matching deals
       const detailedDeals = await Promise.all(
         matchingDeals.map(async (d) => {
           try {
-            const detailRes = await api.get(`/deals/${d.id}`);
+            const detailRes = await api.get(`/deals/${d.id}`, { params: PROJECT_CUSTOMER_VIEW });
             return detailRes.data?.deal || detailRes.deal || d;
           } catch {
             return d;
@@ -452,7 +453,7 @@ export const ClientDetailModal = ({ isOpen, onClose, client, onClientUpdated, on
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 flex items-center gap-2">
                     <User className="h-4 w-4 text-blue-600" />
-                    <span>Паспортные и контактные данные</span>
+                    <span>{client.project_read_only ? 'Контактные данные' : 'Паспортные и контактные данные'}</span>
                   </h3>
                   {onEditClient && (
                     <button
@@ -481,6 +482,7 @@ export const ClientDetailModal = ({ isOpen, onClose, client, onClientUpdated, on
                     </p>
                   </div>
 
+                  {!client.project_read_only && <>
                   <div className="space-y-1">
                     <span className="text-slate-500">Серия и номер паспорта:</span>
                     <p className="font-mono font-bold text-slate-900">{passportDisplay}</p>
@@ -513,6 +515,7 @@ export const ClientDetailModal = ({ isOpen, onClose, client, onClientUpdated, on
                       <span>{fullLead?.registration_address || client.address || 'Согдийская область, г. Худжанд'}</span>
                     </p>
                   </div>
+                  </>}
                 </div>
               </div>
 
@@ -551,7 +554,7 @@ export const ClientDetailModal = ({ isOpen, onClose, client, onClientUpdated, on
                           </div>
 
                           <div className="flex items-center gap-2">
-                            {client.lead_id&&String(d.lead_id)===String(client.lead_id)?<BuyerQrButton deal={d}/>:null}
+                            {!d.project_read_only&&client.lead_id&&String(d.lead_id)===String(client.lead_id)?<BuyerQrButton deal={d}/>:null}
                             <span className="font-mono text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
                               Договор № {formatContractNumber(d.contract_number) || d.id}
                             </span>
@@ -648,7 +651,7 @@ export const ClientDetailModal = ({ isOpen, onClose, client, onClientUpdated, on
               </div>
 
               {/* Add Note Form */}
-              <form onSubmit={handleAddNote} className="rounded-2xl border border-blue-200 bg-blue-50/40 p-4 space-y-3 shadow-2xs">
+              {!client.project_read_only && <form onSubmit={handleAddNote} className="rounded-2xl border border-blue-200 bg-blue-50/40 p-4 space-y-3 shadow-2xs">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                     <MessageSquare className="h-4 w-4 text-blue-600" />
@@ -677,7 +680,7 @@ export const ClientDetailModal = ({ isOpen, onClose, client, onClientUpdated, on
                     <span>{isSubmittingNote ? 'Сохранение...' : 'Сохранить запись в историю'}</span>
                   </button>
                 </div>
-              </form>
+              </form>}
 
               {/* Timeline list */}
               <div className="space-y-4">

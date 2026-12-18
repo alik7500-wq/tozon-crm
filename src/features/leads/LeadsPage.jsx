@@ -11,6 +11,7 @@ import { CreateLeadModal } from './CreateLeadModal';
 import { AssignLeadModal } from './AssignLeadModal';
 import { FirstContactModal } from './FirstContactModal';
 import { LeadDrawer } from './LeadDrawer';
+import { ContactMergeModal } from '../contacts/ContactMergeModal';
 import {
   Plus,
   Search,
@@ -58,7 +59,19 @@ export const LeadsPage = () => {
   const [search, setSearch] = useState(searchParams.get('search') || '');
   const [statusFilter, setStatusFilter] = useState('');
   const [projectFilter, setProjectFilter] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('');
+  const [managerFilter, setManagerFilter] = useState('ALL');
+  const [createdFrom, setCreatedFrom] = useState('');
+  const [createdTo, setCreatedTo] = useState('');
+  const [taskStateFilter, setTaskStateFilter] = useState('');
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [archiveFilter, setArchiveFilter] = useState('active');
   const [quickFilter, setQuickFilter] = useState(''); // 'ALL', 'NEW', 'UNASSIGNED', 'AWAITING_CONTACT', 'OVERDUE', 'IN_PROGRESS', 'CLOSED'
+  const [serverTotal, setServerTotal] = useState(null);
+  const [stageCounts, setStageCounts] = useState(null);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [users, setUsers] = useState([]);
+  const [fetchError, setFetchError] = useState('');
 
   // Modals / Drawer
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -80,6 +93,7 @@ export const LeadsPage = () => {
   // Assignment & First-contact modals (Phase 2)
   const [leadToAssign, setLeadToAssign] = useState(null);
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const [isContactMergeOpen, setIsContactMergeOpen] = useState(false);
   const [leadForContact, setLeadForContact] = useState(null);
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
 
@@ -105,35 +119,279 @@ export const LeadsPage = () => {
 
   const leadRefreshBusy = useRef(false);
   const leadRequest = useRef(0);
+  const statsRequest = useRef(0);
+  const boardGenerationRef = useRef(0);
+  const columnRequestRef = useRef({});
+  const leadsRef = useRef([]);
+  const boardColumnsRef = useRef(null);
+  const leadsContextRef = useRef('');
+  const backoffMsRef = useRef(5000);
+  const [boardColumns, setBoardColumns] = useState(null);
+  const [loadingBoardStage, setLoadingBoardStage] = useState(null);
+  const [syncStatus, setSyncStatus] = useState(() => (typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online'));
+  const [lastSyncAt, setLastSyncAt] = useState(null);
+
+  leadsRef.current = leads;
+  boardColumnsRef.current = boardColumns;
+
+  const flattenBoardColumns = useCallback((cols) => {
+    if (!cols) return [];
+    const seen = new Set();
+    const out = [];
+    for (const col of Object.values(cols)) {
+      for (const l of (col?.leads || [])) {
+        const k = String(l.id_str || l.id);
+        if (!seen.has(k)) {
+          seen.add(k);
+          out.push(l);
+        }
+      }
+    }
+    return out;
+  }, []);
+
+  const buildUnifiedFilterParams = useCallback(() => {
+    const params = {};
+    if (search) params.search = search;
+    if (statusFilter) params.stage = statusFilter;
+    if (projectFilter) params.projectId = projectFilter;
+    if (sourceFilter) params.source = sourceFilter;
+    if (canAssign && managerFilter && managerFilter !== 'ALL') params.managerId = managerFilter;
+    if (createdFrom) params.createdFrom = createdFrom;
+    if (createdTo) params.createdTo = createdTo;
+    if (taskStateFilter) params.taskState = taskStateFilter;
+    if (unreadOnly) params.unread = 'true';
+    if (archiveFilter && archiveFilter !== 'active') params.archive = archiveFilter;
+    if (quickFilter) params.quickFilter = quickFilter;
+    return params;
+  }, [search, statusFilter, projectFilter, sourceFilter, managerFilter, createdFrom, createdTo, taskStateFilter, unreadOnly, archiveFilter, quickFilter, canAssign]);
+
   const fetchStats = useCallback(async () => {
+    const reqId = ++statsRequest.current;
+    const ctx = leadsContextRef.current;
     try {
-      const res = await api.get('/leads/stats');
+      const res = await api.get('/leads/stats', { params: buildUnifiedFilterParams() });
+      if (reqId !== statsRequest.current || ctx !== leadsContextRef.current) return;
       if (res.data?.stats) {
         setStats(res.data.stats);
+      }
+      if (res.data?.stageCounts) {
+        setStageCounts(res.data.stageCounts);
       }
     } catch (err) {
       console.warn('Failed to fetch lead stats:', err);
     }
-  }, []);
+  }, [buildUnifiedFilterParams]);
 
-  const fetchLeads = useCallback(async (quiet = false) => {
+  const fetchLeads = useCallback(async (quiet = false, appendCursor = null) => {
     const requestId = ++leadRequest.current;
-    if (!quiet) setIsLoading(true);
+    const ctx = `${JSON.stringify(buildUnifiedFilterParams())}:${viewMode}`;
+    leadsContextRef.current = ctx;
+    if (!quiet && !appendCursor) setIsLoading(true);
+    if (!quiet) setFetchError('');
     try {
-      const params = {};
-      if (search) params.search = search;
-      if (statusFilter) params.status = statusFilter;
-      if (projectFilter) params.projectId = projectFilter;
-      if (quickFilter) params.quickFilter = quickFilter;
+      if (viewMode === 'kanban' && !appendCursor) {
+        const boardGenAtStart = boardGenerationRef.current;
+        const currentCols = boardColumnsRef.current;
+        const perStageLimit = quiet && currentCols
+          ? Math.min(100, Math.max(20, ...Object.values(currentCols).map((c) => (c?.leads || []).length)))
+          : 20;
+        const baseParams = buildUnifiedFilterParams();
+        const res = await api.get('/leads/board', { params: { ...baseParams, perStageLimit } });
+        if (requestId !== leadRequest.current || ctx !== leadsContextRef.current) return false;
+        if (quiet && boardGenAtStart !== boardGenerationRef.current) return false;
+
+        const incomingCols = res.data?.boardColumns || null;
+        let finalCols = incomingCols;
+
+        // If any column had >100 cards loaded, refresh its full loaded range in bounded pages (<=100/page)
+        if (quiet && currentCols && incomingCols) {
+          finalCols = { ...incomingCols };
+          for (const [stageKey, colData] of Object.entries(incomingCols)) {
+            const prevLen = (currentCols[stageKey]?.leads || []).length;
+            let colLeads = [...(colData?.leads || [])];
+            let colCursor = colData?.nextCursor || null;
+            while (prevLen > colLeads.length && colCursor) {
+              const pageRes = await api.get('/leads', {
+                params: { ...baseParams, stage: stageKey, cursor: colCursor, limit: 100 }
+              });
+              if (requestId !== leadRequest.current || ctx !== leadsContextRef.current || boardGenAtStart !== boardGenerationRef.current) {
+                return false;
+              }
+              const more = pageRes.data?.leads || [];
+              const seenIds = new Set(colLeads.map((l) => String(l.id_str || l.id)));
+              for (const item of more) {
+                const k = String(item.id_str || item.id);
+                if (!seenIds.has(k)) {
+                  seenIds.add(k);
+                  colLeads.push(item);
+                }
+              }
+              const nextColCursor = pageRes.data?.nextCursor || null;
+              if (!nextColCursor || nextColCursor === colCursor || more.length === 0) {
+                colCursor = nextColCursor === colCursor ? null : nextColCursor;
+                break;
+              }
+              colCursor = nextColCursor;
+            }
+            finalCols[stageKey] = {
+              leads: colLeads,
+              total: colData?.total ?? colLeads.length,
+              nextCursor: colCursor
+            };
+          }
+        }
+
+        if (requestId === leadRequest.current && ctx === leadsContextRef.current && (!quiet || boardGenAtStart === boardGenerationRef.current)) {
+          setBoardColumns(finalCols);
+          const flattened = flattenBoardColumns(finalCols);
+          setLeads(flattened);
+          setServerTotal(typeof res.data?.total === 'number' ? res.data.total : flattened.length);
+          if (res.data?.stageCounts) setStageCounts(res.data.stageCounts);
+          if (res.data?.stats) setStats(res.data.stats);
+          setNextCursor(null);
+          setSyncStatus('online');
+          setLastSyncAt(new Date().toISOString());
+          backoffMsRef.current = 5000;
+        }
+        return true;
+      }
+
+      const baseParams = buildUnifiedFilterParams();
+      if (quiet && !appendCursor && leadsRef.current.length > 500) {
+        // Refresh entire loaded range (>500) using bounded keyset pages (<=500/page) so no unverified tail remains
+        const targetCount = leadsRef.current.length;
+        const collected = [];
+        const seenIds = new Set();
+        let cursor = null;
+        let lastPageRes = null;
+
+        do {
+          const pageRes = await api.get('/leads', {
+            params: { ...baseParams, limit: 500, ...(cursor ? { cursor } : {}) }
+          });
+          if (requestId !== leadRequest.current || ctx !== leadsContextRef.current) return false;
+          lastPageRes = pageRes;
+          const pageLeads = pageRes.data?.leads || [];
+          for (const item of pageLeads) {
+            const k = String(item.id_str || item.id);
+            if (!seenIds.has(k)) {
+              seenIds.add(k);
+              collected.push(item);
+            }
+          }
+          const next = pageRes.data?.nextCursor || null;
+          if (!next || next === cursor || pageLeads.length === 0) {
+            cursor = next === cursor ? null : next;
+            break;
+          }
+          cursor = next;
+        } while (collected.length < targetCount);
+
+        if (requestId === leadRequest.current && ctx === leadsContextRef.current && lastPageRes) {
+          setBoardColumns(null);
+          setLeads(collected);
+          setServerTotal(typeof lastPageRes.data?.total === 'number' ? lastPageRes.data.total : collected.length);
+          if (lastPageRes.data?.stageCounts) setStageCounts(lastPageRes.data.stageCounts);
+          setNextCursor(cursor);
+          setSyncStatus('online');
+          setLastSyncAt(new Date().toISOString());
+          backoffMsRef.current = 5000;
+        }
+        return true;
+      }
+
+      const loadedCount = quiet && !appendCursor ? Math.min(500, Math.max(50, leadsRef.current.length)) : undefined;
+      const params = {
+        ...baseParams,
+        ...(loadedCount ? { limit: loadedCount } : {}),
+        ...(appendCursor ? { cursor: appendCursor } : {})
+      };
 
       const res = await api.get('/leads', { params });
-      if (requestId === leadRequest.current) setLeads(res.data.leads || []);
+      if (requestId === leadRequest.current && ctx === leadsContextRef.current) {
+        const incoming = res.data?.leads || [];
+        setBoardColumns(null);
+        setLeads((prev) => {
+          if (appendCursor) {
+            const seen = new Set(prev.map((l) => String(l.id_str || l.id)));
+            return [...prev, ...incoming.filter((l) => !seen.has(String(l.id_str || l.id)))];
+          }
+          return incoming;
+        });
+        setServerTotal(typeof res.data?.total === 'number' ? res.data.total : incoming.length);
+        if (res.data?.stageCounts) setStageCounts(res.data.stageCounts);
+        setNextCursor(res.data?.nextCursor || null);
+        setSyncStatus('online');
+        setLastSyncAt(new Date().toISOString());
+        backoffMsRef.current = 5000;
+      }
+      return true;
     } catch (err) {
-      console.error(err);
+      if (requestId === leadRequest.current && ctx === leadsContextRef.current) {
+        if (!quiet) setFetchError(err.message || 'Не удалось загрузить список лидов');
+        const offlineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+        setSyncStatus(offlineNow ? 'offline' : 'reconnecting');
+        backoffMsRef.current = Math.min(30000, backoffMsRef.current * 2);
+      }
+      return false;
     } finally {
       if (requestId === leadRequest.current) setIsLoading(false);
     }
-  }, [search, statusFilter, projectFilter, quickFilter]);
+  }, [buildUnifiedFilterParams, flattenBoardColumns, viewMode]);
+
+  const handleLoadMoreColumn = useCallback(async (stageKey) => {
+    const colCursor = boardColumns?.[stageKey]?.nextCursor;
+    if (!colCursor || loadingBoardStage) return;
+    const ctx = `${JSON.stringify(buildUnifiedFilterParams())}:${viewMode}`;
+    const colReqId = (columnRequestRef.current[stageKey] || 0) + 1;
+    columnRequestRef.current[stageKey] = colReqId;
+    boardGenerationRef.current += 1;
+    setLoadingBoardStage(stageKey);
+    try {
+      const params = {
+        ...buildUnifiedFilterParams(),
+        stage: stageKey,
+        cursor: colCursor,
+        limit: 20
+      };
+      const res = await api.get('/leads', { params });
+      if (ctx !== leadsContextRef.current || columnRequestRef.current[stageKey] !== colReqId) {
+        return;
+      }
+      const incoming = res.data?.leads || [];
+      boardGenerationRef.current += 1;
+      setBoardColumns((prev) => {
+        if (!prev || !prev[stageKey]) return prev;
+        const existingIds = new Set((prev[stageKey].leads || []).map((l) => String(l.id_str || l.id)));
+        const merged = [...(prev[stageKey].leads || []), ...incoming.filter((l) => !existingIds.has(String(l.id_str || l.id)))];
+        const nextCols = {
+          ...prev,
+          [stageKey]: {
+            ...prev[stageKey],
+            leads: merged,
+            nextCursor: res.data?.nextCursor || null
+          }
+        };
+        setLeads(flattenBoardColumns(nextCols));
+        return nextCols;
+      });
+    } catch (err) {
+      if (ctx === leadsContextRef.current) {
+        setFetchError(err.message || 'Не удалось догрузить колонку');
+      }
+    } finally {
+      if (columnRequestRef.current[stageKey] === colReqId) {
+        setLoadingBoardStage(null);
+      }
+    }
+  }, [boardColumns, buildUnifiedFilterParams, flattenBoardColumns, loadingBoardStage, viewMode]);
+
+  const handleExportLeads = () => {
+    const qs = new URLSearchParams(buildUnifiedFilterParams()).toString();
+    const base = api.defaults?.baseURL || '/api';
+    window.open(`${base}/leads/export${qs ? `?${qs}` : ''}`, '_blank', 'noopener,noreferrer');
+  };
 
   const fetchProjects = async () => {
     try {
@@ -144,8 +402,16 @@ export const LeadsPage = () => {
     }
   };
 
+  const fetchUsers = async () => {
+    try {
+      const res = await api.get('/users');
+      setUsers((res.data?.users || res.users || []).filter((u) => u.is_active));
+    } catch { /* ignore */ }
+  };
+
   useEffect(() => {
     fetchProjects();
+    fetchUsers();
     fetchStats();
   }, []);
 
@@ -158,15 +424,54 @@ export const LeadsPage = () => {
   }, [fetchLeads]);
 
   useEffect(() => {
-    const tick = async () => {
-      if (document.hidden || leadRefreshBusy.current) return;
-      leadRefreshBusy.current = true;
-      try { await Promise.all([fetchLeads(true), fetchStats()]); }
-      finally { leadRefreshBusy.current = false; }
+    let alive = true;
+    let timerId = null;
+
+    const scheduleNext = () => {
+      if (!alive) return;
+      if (timerId) clearTimeout(timerId);
+      timerId = setTimeout(tick, backoffMsRef.current);
     };
-    const timer = setInterval(tick, 5000);
+
+    const tick = async () => {
+      if (!alive || document.hidden || leadRefreshBusy.current) {
+        scheduleNext();
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setSyncStatus('offline');
+        scheduleNext();
+        return;
+      }
+      leadRefreshBusy.current = true;
+      try {
+        await Promise.all([fetchLeads(true), fetchStats()]);
+      } finally {
+        leadRefreshBusy.current = false;
+        scheduleNext();
+      }
+    };
+
+    const handleOnline = () => {
+      backoffMsRef.current = 5000;
+      setSyncStatus('reconnecting');
+      void tick();
+    };
+    const handleOffline = () => {
+      setSyncStatus('offline');
+    };
+
+    scheduleNext();
     window.addEventListener('focus', tick);
-    return () => { clearInterval(timer); window.removeEventListener('focus', tick); };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      alive = false;
+      if (timerId) clearTimeout(timerId);
+      window.removeEventListener('focus', tick);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
   }, [fetchLeads, fetchStats]);
 
   const handleSelectLead = (lead) => {
@@ -187,11 +492,22 @@ export const LeadsPage = () => {
   };
 
   const handleQuickStatusChange = async (leadId, newStatus) => {
+    const current = leads.find((l) => l.id === leadId);
     try {
-      await api.patch(`/leads/${leadId}/status`, { status: newStatus });
+      await api.patch(`/leads/${leadId}/status`, {
+        status: newStatus,
+        stage: newStatus,
+        version: current?.version
+      });
       fetchLeads();
       fetchStats();
     } catch (err) {
+      if (err?.status === 409) {
+        showToast('Карточка была изменена другим пользователем — список обновлён');
+        fetchLeads();
+        fetchStats();
+        return;
+      }
       alert(err.message || 'Ошибка обновления статуса');
     }
   };
@@ -272,6 +588,18 @@ export const LeadsPage = () => {
             </button>
 
             <button
+              onClick={() => handleSetViewMode('list')}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                viewMode === 'list'
+                  ? 'bg-tozon-blue text-white shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Briefcase className="h-3.5 w-3.5" />
+              <span>Список</span>
+            </button>
+
+            <button
               onClick={() => handleSetViewMode('control')}
               className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                 viewMode === 'control'
@@ -319,6 +647,7 @@ export const LeadsPage = () => {
             <span>Добавить лида</span>
           </button>
           {canAssign && <button onClick={() => setIsIntakeOpen(true)} className="rounded-xl border border-blue-200 bg-white px-4 py-2.5 font-semibold text-blue-700 shadow-sm">Импорт / Google Форма</button>}
+          {canAssign && <button onClick={() => setIsContactMergeOpen(true)} className="rounded-xl border border-indigo-200 bg-white px-4 py-2.5 font-semibold text-indigo-700 shadow-sm">Дубли контактов</button>}
         </div>
       </div>
 
@@ -533,7 +862,7 @@ export const LeadsPage = () => {
                 ))}
               </select>
 
-              {/* Status Filter */}
+              {/* Status / Stage Filter */}
               <select
                 value={statusFilter}
                 onChange={(e) => {
@@ -543,14 +872,116 @@ export const LeadsPage = () => {
                 className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-tozon-blue cursor-pointer"
               >
                 <option value="">Все стадии воронки</option>
-                <option value="NEW">Новый</option>
+                <option value="NEW">Новый лид</option>
                 <option value="IN_PROGRESS">В работе</option>
                 <option value="NEGOTIATION">Переговоры</option>
-                <option value="WON">Сделка</option>
-                <option value="LOST">Отказ</option>
+                <option value="MEETING_SCHEDULED">Встреча назначена</option>
+                <option value="SHOWING_DONE">Показ проведён</option>
+                <option value="RESERVED">Бронь</option>
+                <option value="CONTRACT_PREP">Подготовка договора</option>
+                <option value="SIGNED">Договор подписан</option>
+                <option value="LOST">Отказ / закрыто</option>
               </select>
+
+              {/* Source Filter */}
+              <select
+                value={sourceFilter}
+                onChange={(e) => setSourceFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-tozon-blue cursor-pointer"
+              >
+                <option value="">Все источники</option>
+                <option value="INSTAGRAM">Instagram</option>
+                <option value="WHATSAPP">WhatsApp</option>
+                <option value="TELEGRAM">Telegram</option>
+                <option value="PHONE">Звонок</option>
+                <option value="WEBSITE">Сайт</option>
+                <option value="WALK_IN">Визит в офис</option>
+                <option value="REFERRAL">Рекомендация</option>
+              </select>
+
+              {/* Manager Filter (Supervisors only) */}
+              {canAssign && (
+                <select
+                  value={managerFilter}
+                  onChange={(e) => setManagerFilter(e.target.value)}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-tozon-blue cursor-pointer"
+                >
+                  <option value="ALL">Все менеджеры</option>
+                  {users.map((u) => (
+                    <option key={u.id} value={u.id}>{u.name}</option>
+                  ))}
+                </select>
+              )}
+
+              <input
+                type="date"
+                aria-label="Создан с"
+                value={createdFrom}
+                onChange={(e) => setCreatedFrom(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-800"
+              />
+              <input
+                type="date"
+                aria-label="Создан по"
+                value={createdTo}
+                onChange={(e) => setCreatedTo(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-800"
+              />
+
+              <select
+                aria-label="Состояние задачи"
+                value={taskStateFilter}
+                onChange={(e) => setTaskStateFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-800"
+              >
+                <option value="">Любые задачи</option>
+                <option value="NO_TASK">Без задачи</option>
+                <option value="PAUSED">На паузе</option>
+                <option value="OVERDUE">Просрочена задача</option>
+                <option value="HAS_OPEN">Есть открытая</option>
+              </select>
+
+              <select
+                aria-label="Архив"
+                value={archiveFilter}
+                onChange={(e) => setArchiveFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-800"
+              >
+                <option value="active">Активные</option>
+                <option value="archived">Архивные</option>
+                <option value="all">Все (с архивом)</option>
+              </select>
+
+              <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+                <input type="checkbox" checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)} />
+                <span>Непрочитанные</span>
+              </label>
+
+              <button
+                type="button"
+                onClick={handleExportLeads}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Экспорт Excel
+              </button>
+            </div>
+
+            <div className="flex items-center gap-3 text-xs font-semibold text-slate-500">
+              <span data-testid="leads-sync-status" className="text-[11px] font-normal text-slate-400">
+                {syncStatus === 'offline' ? 'Нет сети' : syncStatus === 'reconnecting' ? 'Повторное подключение…' : lastSyncAt ? `Онлайн · Обновлено ${new Date(lastSyncAt).toLocaleTimeString('ru-RU')}` : 'Онлайн'}
+              </span>
+              <span>Всего по выборке: <strong className="text-slate-900">{serverTotal ?? leads.length}</strong></span>
             </div>
           </div>
+
+          {fetchError && (
+            <div role="alert" className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
+              <span>{fetchError}</span>
+              <button type="button" onClick={() => fetchLeads()} className="rounded-lg bg-white px-3 py-1 text-rose-700 border border-rose-200 hover:bg-rose-100">
+                Повторить
+              </button>
+            </div>
+          )}
 
           {/* Main Content */}
           {isLoading ? (
@@ -563,11 +994,38 @@ export const LeadsPage = () => {
           ) : viewMode === 'kanban' ? (
             <LeadKanbanView
               leads={leads}
+              boardColumns={boardColumns}
+              stageCounts={stageCounts}
+              onLoadMoreColumn={handleLoadMoreColumn}
+              loadingColumn={loadingBoardStage}
               onSelectLead={handleSelectLead}
               onEditLead={handleEditLead}
               onStatusChange={handleQuickStatusChange}
               onAddNewLead={() => setIsCreateModalOpen(true)}
             />
+          ) : viewMode === 'list' ? (
+            <div className="divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white">
+              {leads.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-400">По выбранным фильтрам лидов не найдено</div>
+              ) : leads.map((lead) => (
+                <div
+                  key={lead.id}
+                  onClick={() => handleSelectLead(lead)}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50 cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900">#{lead.id} • {lead.full_name}</div>
+                    <div className="text-[11px] text-slate-500">
+                      {lead.phone || 'Телефон не указан'} • {lead.source_code || lead.source || '—'} • {lead.interested_project_name || 'Проект не указан'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">{lead.stage || lead.status}</span>
+                    <span className="text-[11px] text-slate-500">{lead.responsible_user_name || 'Пул'}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : (
             <LeadTableView
               leads={leads}
@@ -578,6 +1036,18 @@ export const LeadsPage = () => {
               onFirstContact={handleOpenContactModal}
               canAssign={canAssign}
             />
+          )}
+
+          {nextCursor && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => fetchLeads(false, nextCursor)}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Загрузить ещё (показано {leads.length} из {serverTotal ?? '—'})
+              </button>
+            </div>
           )}
         </>
       )}
@@ -598,6 +1068,14 @@ export const LeadsPage = () => {
         lead={leadToAssign}
         onAssigned={handleLeadAssigned}
       />
+
+      {canAssign && (
+        <ContactMergeModal
+          isOpen={isContactMergeOpen}
+          onClose={() => setIsContactMergeOpen(false)}
+          onMerged={fetchLeads}
+        />
+      )}
 
       <FirstContactModal
         isOpen={isContactModalOpen}

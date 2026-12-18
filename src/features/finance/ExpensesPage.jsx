@@ -1,6 +1,7 @@
 import { VG_CASH_DESK_ID } from '../../utils/accountingScope';
 import { Link } from 'react-router-dom';
 import { formatFinanceNumber, formatFinanceText } from '../../utils/financeDisplay';
+import { ConversionPurpose, hasConversionPurpose } from './ConversionPurpose';
 import { ExpenseSettlementFields } from './ExpenseSettlementFields';
 import { api } from '../../api/client';
 import { canWriteSection, hasFeatureAccess } from '../../utils/permissions';
@@ -874,9 +875,15 @@ export const ExpensesPage = () => {
                   <td className="py-2.5 px-2.5 font-black text-xs sm:text-sm text-rose-600 whitespace-nowrap">
                     -{item.amount.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {item.currency}
                   </td>
+                  {hasConversionPurpose(item) ? (
+                    <td className="py-2.5 px-2.5 text-slate-500 text-[11px] max-w-[200px]">
+                      <ConversionPurpose item={item} original={item.description} />
+                    </td>
+                  ) : (
                   <td className="py-2.5 px-2.5 text-slate-500 text-[11px] max-w-[200px] truncate" title={formatFinanceText(item.description)}>
                     {item.description ? formatFinanceText(item.description).replace(/\[Касса:\s*[^\]]+\]\s*/gi, '').replace(/\[IDEMP:[^\]]+\]\s*/gi, '').trim() || '-' : '-'}
                   </td>
+                  )}
                   <td className="sticky right-0 z-10 bg-white py-2.5 px-2 text-right whitespace-nowrap shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)]">
                     <div className="flex items-center justify-end gap-1 [&>button]:shrink-0">
                       <button

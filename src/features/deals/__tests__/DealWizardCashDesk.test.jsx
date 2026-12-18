@@ -30,7 +30,7 @@ describe('initial buyer receipt cash desk', () => {
   await enableReceipt();
   await screen.findByRole('option', { name: 'Касса 5' });
   expect(screen.queryByRole('option', { name: 'Касса 6' })).not.toBeInTheDocument();
-  expect(api.get).toHaveBeenCalledWith('/dictionaries', { params: { type: 'CASH_DESK', purpose: 'income' } });
+  expect(api.get).toHaveBeenCalledWith('/dictionaries', { params: { type: 'CASH_DESK', purpose: 'deal_income' } });
   fireEvent.change(screen.getByLabelText('Касса зачисления *'), { target: { value: 'desk-4' } });
   const methodSelect = screen.getByRole('option', { name: /Наличные в кассу/ }).closest('select');
   fireEvent.change(methodSelect, { target: { value: method } });

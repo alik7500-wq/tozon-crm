@@ -15,24 +15,50 @@ import {
   Pencil
 } from 'lucide-react';
 
-export const LeadKanbanView = ({ leads, onSelectLead, onEditLead, onStatusChange, onAddNewLead }) => {
+export const LeadKanbanView = ({
+  leads,
+  boardColumns = null,
+  stageCounts = null,
+  onLoadMoreColumn = null,
+  loadingColumn = null,
+  onSelectLead,
+  onEditLead,
+  onStatusChange,
+  onAddNewLead
+}) => {
   const columns = [
-    { key: 'NEW', title: 'Новый', color: 'border-blue-500 bg-blue-50/40 text-blue-700', next: 'IN_PROGRESS', nextLabel: 'В работу' },
-    { key: 'IN_PROGRESS', title: 'В работе', color: 'border-amber-500 bg-amber-50/40 text-amber-700', next: 'NEGOTIATION', nextLabel: 'Переговоры' },
-    { key: 'NEGOTIATION', title: 'Переговоры', color: 'border-purple-500 bg-purple-50/40 text-purple-700', next: 'WON', nextLabel: 'В сделку' },
-    { key: 'WON', title: 'Сделка (WON)', color: 'border-emerald-500 bg-emerald-50/40 text-emerald-700', next: null },
-    { key: 'LOST', title: 'Отказ (LOST)', color: 'border-rose-500 bg-rose-50/40 text-rose-700', next: null },
+    { key: 'NEW', title: 'Новый лид', next: 'IN_PROGRESS', nextLabel: 'В работу' },
+    { key: 'IN_PROGRESS', title: 'В работе', next: 'NEGOTIATION', nextLabel: 'Переговоры' },
+    { key: 'NEGOTIATION', title: 'Переговоры', next: 'MEETING_SCHEDULED', nextLabel: 'Встреча' },
+    { key: 'MEETING_SCHEDULED', title: 'Встреча назначена', next: 'SHOWING_DONE', nextLabel: 'Показ' },
+    { key: 'SHOWING_DONE', title: 'Показ проведён', next: 'RESERVED', nextLabel: 'Бронь' },
+    { key: 'RESERVED', title: 'Бронь', next: 'CONTRACT_PREP', nextLabel: 'Договор' },
+    { key: 'CONTRACT_PREP', title: 'Подготовка договора', next: null },
+    { key: 'SIGNED', title: 'Договор подписан', next: null, readOnly: true },
+    { key: 'LOST', title: 'Отказ / закрыто', next: null },
   ];
 
+  const getStageKey = (lead) => {
+    if (lead.stage) return lead.stage;
+    if (lead.status === 'WON') return 'CONTRACT_PREP';
+    return lead.status || 'NEW';
+  };
+
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4 overflow-x-auto pb-4">
+    <div className="flex gap-3.5 overflow-x-auto pb-4">
       {columns.map((col) => {
-        const colLeads = leads.filter((l) => l.status === col.key);
+        const colState = boardColumns?.[col.key];
+        const colLeads = colState ? (colState.leads || []) : leads.filter((l) => getStageKey(l) === col.key);
+        const colTotal = typeof colState?.total === 'number'
+          ? colState.total
+          : (typeof stageCounts?.[col.key] === 'number' ? stageCounts[col.key] : colLeads.length);
+        const hasMoreCol = Boolean(colState?.nextCursor);
 
         return (
           <div
             key={col.key}
-            className="flex flex-col rounded-2xl bg-slate-100/70 border border-slate-200 p-3 min-w-[240px] max-h-[calc(100vh-220px)] shadow-2xs"
+            data-testid={`kanban-col-${col.key}`}
+            className="flex flex-col rounded-2xl bg-slate-100/70 border border-slate-200 p-3 min-w-[250px] w-[250px] shrink-0 max-h-[calc(100vh-220px)] shadow-2xs"
           >
             {/* Column Header */}
             <div className="flex items-center justify-between px-2 py-1.5 mb-2">
@@ -40,8 +66,8 @@ export const LeadKanbanView = ({ leads, onSelectLead, onEditLead, onStatusChange
                 <span className={`h-2.5 w-2.5 rounded-full ${col.key === 'NEW' ? 'bg-blue-500' : col.key === 'IN_PROGRESS' ? 'bg-amber-500' : col.key === 'NEGOTIATION' ? 'bg-purple-500' : col.key === 'WON' ? 'bg-emerald-500' : 'bg-rose-500'}`}></span>
                 <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">{col.title}</h4>
               </div>
-              <span className="rounded-md bg-white border border-slate-200 px-2 py-0.5 text-xs font-bold text-slate-600 shadow-2xs">
-                {colLeads.length}
+              <span className="rounded-md bg-white border border-slate-200 px-2 py-0.5 text-xs font-bold text-slate-600 shadow-2xs" title="Всего в колонке по серверу">
+                {colTotal}
               </span>
             </div>
 
@@ -88,11 +114,11 @@ export const LeadKanbanView = ({ leads, onSelectLead, onEditLead, onStatusChange
                     </div>
 
                     <div className="flex items-center justify-between text-[11px] text-slate-600">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
                         <Phone className="h-3 w-3 text-slate-400 shrink-0" />
-                        <span>{lead.phone}</span>
+                        <span className="truncate">{lead.phone || 'Телефон не указан'}</span>
                       </div>
-                      <span className="text-[10px] font-medium text-slate-400">
+                      <span className="text-[10px] font-medium text-slate-400 shrink-0">
                         {lead.responsible_user_name || (isUnassigned ? 'Пул' : '—')}
                       </span>
                     </div>
@@ -159,6 +185,17 @@ export const LeadKanbanView = ({ leads, onSelectLead, onEditLead, onStatusChange
                 <div className="h-24 flex items-center justify-center rounded-xl border border-dashed border-slate-200 text-[11px] text-slate-400">
                   Нет лидов
                 </div>
+              )}
+
+              {hasMoreCol && onLoadMoreColumn && (
+                <button
+                  type="button"
+                  disabled={loadingColumn === col.key}
+                  onClick={() => onLoadMoreColumn(col.key)}
+                  className="w-full rounded-xl border border-slate-200 bg-white py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                >
+                  {loadingColumn === col.key ? 'Загрузка...' : 'Показать ещё'}
+                </button>
               )}
             </div>
           </div>

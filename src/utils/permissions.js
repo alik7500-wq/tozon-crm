@@ -80,6 +80,7 @@ const EXTRA_PERMISSION_GROUPS = [
   { id: 'finance-details', title: 'Финансы — дополнительные функции', permissions: [
     { key: 'finance.rko_book', label: 'Книга регистрации РКО', desc: 'Регистрация расходных кассовых ордеров' },
     { key: 'finance.customer_pko_book', label: 'Книга ПКО покупателей', desc: 'Книга регистрации поступлений покупателей' },
+    { key: 'deals.payments', label: 'ПКО из сделки (без меню ПКО)', desc: 'Менеджер оформляет кассовый ПКО по своей сделке из карточки сделки, квартиры, календаря и план-факта. Нужна касса «только для ПКО из сделки»; правка, аннулирование и удаление ПКО не открываются' },
     { key: 'finance.payment_calendar', label: 'Календарь платежей', desc: 'Календарь ожидаемых поступлений' },
     { key: 'finance.plan_fact', label: 'План-факт по клиентам', desc: 'Плановые и фактические поступления' },
     { key: 'finance.cash_transfers', label: 'Переводы между кассами', desc: 'Внутренние перемещения средств' }
@@ -253,3 +254,8 @@ export const canWriteSection = (user, permission) => {
   if (user.permissions?.includes(ACCESS_PROFILE)) return hasPermission(user, row?.writeKey || permission);
   return hasPermission(user, row?.legacyWrite || row?.writeKey || permission);
 };
+
+// Менеджер с правом «ПКО из сделки» может принять оплату и по чужой подписанной сделке своего проекта
+// (наличными, в кассу «только для ПКО из сделки»), хотя саму сделку видит только для чтения.
+export const canRecordDealPayment = (user) =>
+  ['SALES_MANAGER', 'MANAGER'].includes(user?.role) && hasPermission(user, 'deals.payments.write');

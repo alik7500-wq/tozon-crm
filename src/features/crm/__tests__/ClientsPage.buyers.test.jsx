@@ -15,7 +15,7 @@ it('lists only signed buyers, excluding Instagram/manual leads, reservations, ca
  api.get.mockImplementation(url=>Promise.resolve({data:url==='/deals'?{deals:[deal(1,10,'Buyer'),deal(2,20,'Reservation','RESERVED'),deal(3,30,'Cancelled','CANCELLED'),{...deal(4,40,'Unknown'),status:undefined}]}:{leads:[{id:50,full_name:'Instagram lead',source:'INSTAGRAM'},{id:60,full_name:'Manual lead'}]}}));
  show();expect(await screen.findByText('Buyer')).toBeTruthy();
  for(const name of ['Reservation','Cancelled','Unknown','Instagram lead','Manual lead'])expect(screen.queryByText(name)).toBeNull();
- expect(api.get).toHaveBeenCalledWith('/deals',{params:{status:'SIGNED'}});expect(api.get.mock.calls.some(([url])=>url==='/leads')).toBe(false);
+ expect(api.get).toHaveBeenCalledWith('/deals',{params:{status:'SIGNED',view:'project-customers'}});expect(api.get.mock.calls.some(([url])=>url==='/leads')).toBe(false);
  expect(screen.queryByText('Добавить клиента')).toBeNull();expect(screen.getByRole('link',{name:'Перейти к лидам'}).getAttribute('href')).toBe('/leads');
 });
 it('groups purchases by lead identity without merging unrelated people who share a name',async()=>{

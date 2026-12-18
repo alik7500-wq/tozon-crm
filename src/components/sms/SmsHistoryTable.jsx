@@ -17,6 +17,64 @@ function maskPhone(phone) {
   return trimmed;
 }
 
+const payomReviewLabels = {
+  sent: 'Отправлено',
+  delivered: 'Доставлено',
+  not_accepted: 'Payom не принял SMS'
+};
+
+function getDisplayStatus(row) {
+  if (row.payom_checked_status) return row.payom_checked_status;
+  if (row.status === 'failed' && (
+    ['PAYOM_TIMEOUT', 'PAYOM_NETWORK_ERROR', 'PAYOM_HTTP_408'].includes(row.error_code)
+    || /^PAYOM_HTTP_5[0-9]{2}$/.test(row.error_code)
+  )) return 'delivery_unknown';
+  return row.status;
+}
+
+function PayomReview({ rowId, onSaved }) {
+  const [outcome, setOutcome] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    if (!window.confirm(`Подтверждаете результат сверки в Payom: «${payomReviewLabels[outcome]}»?`)) return;
+    setSaving(true);
+    setError('');
+    try {
+      const result = await api.post(`/sms/history/${rowId}/payom-review`, { outcome });
+      if (!result.success) throw new Error(result.message || 'Не удалось сохранить результат сверки');
+      await onSaved(result.data?.eventReconciled !== false);
+    } catch (err) {
+      setError(err.message || 'Не удалось сохранить результат сверки');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+      <select
+        aria-label="Результат сверки с Payom"
+        value={outcome}
+        onChange={event => setOutcome(event.target.value)}
+        disabled={saving}
+        className="rounded border border-slate-700 bg-slate-950 p-1 text-slate-200"
+      >
+        <option value="">Результат сверки с Payom</option>
+        {Object.entries(payomReviewLabels).map(([value, label]) => (
+          <option key={value} value={value}>{label}</option>
+        ))}
+      </select>
+      <button type="button" onClick={save} disabled={!outcome || saving}
+        className="rounded border border-slate-700 px-2 py-1 hover:bg-slate-800 disabled:opacity-50">
+        Сохранить
+      </button>
+      {error && <span role="alert" className="text-rose-400">{error}</span>}
+    </div>
+  );
+}
+
 export function SmsHistoryTable({ clientId = null, refreshTrigger = 0, onCountChange, onOpenSendModal, defaultTab = null }) {
   const [activeTab, setActiveTab] = useState(defaultTab || (clientId ? 'HISTORY' : 'OUTBOX'));
   const [outboxPendingCount, setOutboxPendingCount] = useState(0);
@@ -24,6 +82,7 @@ export function SmsHistoryTable({ clientId = null, refreshTrigger = 0, onCountCh
   const [history, setHistory] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [reviewNotice, setReviewNotice] = useState('');
 
   const fetchHistory = async () => {
     setIsLoading(true);
@@ -45,6 +104,11 @@ export function SmsHistoryTable({ clientId = null, refreshTrigger = 0, onCountCh
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const refreshAfterReview = async (eventReconciled) => {
+    setReviewNotice(eventReconciled ? '' : 'Сверка сохранена. Обновите статус связанного события в очереди SMS.');
+    await fetchHistory();
   };
 
   useEffect(() => {
@@ -69,6 +133,15 @@ export function SmsHistoryTable({ clientId = null, refreshTrigger = 0, onCountCh
             Доставлено
           </span>
         );
+      case 'delivery_unknown':
+        return (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-400">
+            <Clock className="w-3.5 h-3.5" />
+            Статус доставки неизвестен
+          </span>
+        );
+      case 'not_accepted':
+        return <span className="text-xs text-slate-400">{payomReviewLabels.not_accepted}</span>;
       case 'sending':
         return (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20">
@@ -164,6 +237,7 @@ export function SmsHistoryTable({ clientId = null, refreshTrigger = 0, onCountCh
             </button>
           </div>
 
+          {reviewNotice && <p role="status" className="px-6 py-3 text-sm text-amber-400">{reviewNotice}</p>}
           {/* Body */}
           {isLoading ? (
             <div className="p-8 text-center text-slate-500 text-sm">Загрузка истории...</div>
@@ -206,35 +280,45 @@ export function SmsHistoryTable({ clientId = null, refreshTrigger = 0, onCountCh
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
-                  {history.map((row) => (
-                    <tr key={row.id} className="hover:bg-slate-800/40 transition-colors">
-                      <td className="px-6 py-3.5 text-xs font-mono text-slate-400 whitespace-nowrap">
-                        {new Date(row.created_at).toLocaleString('ru-RU')}
-                      </td>
-                      {!clientId && (
-                        <td className="px-6 py-3.5 font-medium text-slate-200 whitespace-nowrap">
-                          {row.client_name || '—'}
+                  {history.map((row) => {
+                    const status = getDisplayStatus(row);
+                    return (
+                      <tr key={row.id} className="hover:bg-slate-800/40 transition-colors">
+                        <td className="px-6 py-3.5 text-xs font-mono text-slate-400 whitespace-nowrap">
+                          {new Date(row.created_at).toLocaleString('ru-RU')}
                         </td>
-                      )}
-                      <td className="px-6 py-3.5 font-mono text-emerald-400 text-xs whitespace-nowrap" title={row.phone}>
-                        {maskPhone(row.phone)}
-                      </td>
-                      <td className="px-6 py-3.5 text-slate-300 max-w-sm break-words">
-                        <p className="line-clamp-3 hover:line-clamp-none transition-all">{row.message}</p>
-                        {row.status === 'failed' && row.error_message && (
-                          <span className="text-[11px] text-rose-400 block mt-1">
-                            Причина: {row.error_message}
-                          </span>
+                        {!clientId && (
+                          <td className="px-6 py-3.5 font-medium text-slate-200 whitespace-nowrap">
+                            {row.client_name || '—'}
+                          </td>
                         )}
-                      </td>
-                      <td className="px-6 py-3.5 whitespace-nowrap">
-                        {getStatusBadge(row.status, row.error_message)}
-                      </td>
-                      <td className="px-6 py-3.5 text-xs text-slate-400 whitespace-nowrap">
-                        {row.created_by_name || 'Система'}
-                      </td>
-                    </tr>
-                  ))}
+                        <td className="px-6 py-3.5 font-mono text-emerald-400 text-xs whitespace-nowrap" title={row.phone}>
+                          {maskPhone(row.phone)}
+                        </td>
+                        <td className="px-6 py-3.5 text-slate-300 max-w-sm break-words">
+                          <p className="line-clamp-3 hover:line-clamp-none transition-all">{row.message}</p>
+                          {status === 'delivery_unknown' && (
+                            <span className="text-[11px] text-amber-400 block mt-1">
+                              Проверьте попытку в Payom перед повторной отправкой.
+                            </span>
+                          )}
+                          {status === 'failed' && row.error_message && (
+                            <span className="text-[11px] text-rose-400 block mt-1">
+                              Причина: {row.error_message}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-6 py-3.5 whitespace-nowrap">
+                          {getStatusBadge(status, row.error_message)}
+                          {row.payom_checked_status && <span className="mt-1 block text-xs text-slate-400">Сверено в Payom</span>}
+                          {row.can_review_payom && <PayomReview rowId={row.id} onSaved={refreshAfterReview} />}
+                        </td>
+                        <td className="px-6 py-3.5 text-xs text-slate-400 whitespace-nowrap">
+                          {row.created_by_name || 'Система'}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

@@ -91,7 +91,11 @@ export const PaymentRecordModal = ({
         })
         .catch(() => {});
 
-      dictionariesApi.getItems('CASH_DESK', { purpose: 'income' })
+      // deal_income: кассы для ПКО из сделки, включая кассы «только для ПКО из сделки»
+      // По чужой сделке своего проекта — только кассы «только для ПКО из сделки».
+      dictionariesApi.getItems('CASH_DESK', deal?.project_read_only
+        ? { purpose: 'deal_income', deal_scope: 'other' }
+        : { purpose: 'deal_income' })
         .then(items => {
           if (items && items.length > 0) setCashDesksDict(items);
         })
@@ -411,7 +415,8 @@ export const PaymentRecordModal = ({
         { id: 'BANK_ACCOUNT', code: 'BANK_ACCOUNT', name: 'Расчетный счет в банке (Безналичные)', icon: '🏛' },
       ];
 
-  const cashDesksList = isManager
+  // Сервер уже отдаёт менеджеру только разрешённые кассы; запасной список фильтруем здесь.
+  const cashDesksList = isManager && !(cashDesksDict && cashDesksDict.length > 0)
     ? rawDesks.filter(d => 
         MANAGER_ALLOWED_DESK_IDS.includes(d.id) || 
         ['SALES_MANAGER', 'MAIN_CASHIER', 'SALES_MANAGER_Dadojon'].includes(d.code)

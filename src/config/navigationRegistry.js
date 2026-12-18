@@ -47,7 +47,7 @@ export const navGroups = [
         { label: 'Лиды', path: '/leads', icon: UserPlus, permission: 'leads.view' },
         { label: 'Сделки', path: '/deals', icon: FileCheck, permission: 'deals.view' },
         { label: 'Клиенты', path: '/clients', icon: Users, permission: 'leads.view' },
-        { label: 'Instagram Direct', path: '/instagram/inbox', icon: MessageSquare, permission: 'automation.manage' },
+        { label: 'Instagram Direct', path: '/instagram/inbox', icon: MessageSquare, permission: 'leads.view' },
         { label: 'SMS-оповещения', path: '/crm/sms-notifications', icon: Smartphone, permission: 'automation.manage' },
       ],
     },
@@ -69,6 +69,7 @@ export const navGroups = [
       label: 'Аналитика',
       icon: BarChart3,
       children: [
+        { label: 'Дашборд проекта', path: '/analytics/project-dashboard', icon: LayoutDashboard, permission: 'analytics.reports' },
         { label: 'Сводные отчеты', path: '/reports', icon: BarChart3, permission: 'analytics.reports' },
         { label: 'Отчёт о продажах квартир', path: '/analytics/apartment-sales', icon: Home, permission: 'analytics.view', permissionsAny: ['analytics.view', 'analytics.reports'] },
         { label: 'Продажи и Спрос 3.5', path: '/analytics/sales', icon: TrendingUp, permission: 'analytics.view' },

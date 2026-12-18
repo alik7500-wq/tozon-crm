@@ -33,38 +33,130 @@ function InstagramAccountInbox({ accountId, drafts }) {
   const historyVersions = useRef(new Map());
   const selectedRef = useRef(null);
   const refreshBusy = useRef(false);
+  const contextVersionRef = useRef(0);
+  const backoffMsRef = useRef(3000);
   const [showingCached, setShowingCached] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const allowed = ['ADMIN', 'DIRECTOR'].includes(user?.role);
+  const [syncStatus, setSyncStatus] = useState(() => (typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online'));
+  const [lastSyncAt, setLastSyncAt] = useState(null);
+  const allowed = ['ADMIN', 'DIRECTOR', 'SALES_MANAGER'].includes(user?.role);
+
+  const clearAuthScopedState = useCallback((onlyKey = null) => {
+    const userPrefix = `tozon:draft:ig:${user?.id || 'anon'}:`;
+    if (onlyKey) {
+      historyCache.current.delete(onlyKey);
+      drafts?.delete?.(onlyKey);
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.removeItem(userPrefix + onlyKey);
+        }
+      } catch { /* ignore */ }
+      if (selectedRef.current && (selectedRef.current.instagramAccountId + ':' + selectedRef.current.contactId) === onlyKey) {
+        selectedRef.current = null;
+        ++historyRequest.current;
+        setSelected(null);
+        setMessages([]);
+        setMessagesCursor(null);
+        setShowingCached(false);
+      }
+      return;
+    }
+    historyCache.current.clear();
+    pendingHistory.current.clear();
+    historyVersions.current.clear();
+    drafts?.clear?.();
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
+          const k = sessionStorage.key(i);
+          if (k && k.startsWith('tozon:draft:ig:')) {
+            sessionStorage.removeItem(k);
+          }
+        }
+      }
+    } catch { /* ignore */ }
+    selectedRef.current = null;
+    ++historyRequest.current;
+    setConversations([]);
+    setSelected(null);
+    setMessages([]);
+    setMessagesCursor(null);
+    setShowingCached(false);
+  }, [drafts, user?.id]);
 
   const refresh = useCallback(async (after, quiet = false) => {
     const cursor = typeof after === 'string' ? after : null;
+    const ctxVersion = contextVersionRef.current;
     if (!quiet) { setLoading(true); setError(''); }
     try {
       const response = await api.get(cursor ? '/integrations/instagram/inbox/conversations/page' : '/integrations/instagram/inbox/conversations', { params: { ...(cursor ? { after: cursor } : {}), ...(accountId ? { account: accountId } : {}) } });
-      setConversations(previous => cursor ? [...new Map([...previous, ...(response?.data || [])].map(c => [c.contactId, c])).values()] : (response?.data || []));
-      setNextCursor(response?.nextCursor || null);
+      if (ctxVersion !== contextVersionRef.current) return false;
+      const incoming = response?.data || [];
+      setConversations(previous => {
+        if (cursor) {
+          return [...new Map([...previous, ...incoming].map(c => [`${c.instagramAccountId}:${c.contactId}`, c])).values()];
+        }
+        if (quiet && previous.length > 0) {
+          // Merge page 1 updates while preserving already-loaded pages 2..N (and never close selected off-page-1)
+          const incomingKeys = new Set(incoming.map(c => `${c.instagramAccountId}:${c.contactId}`));
+          const tail = previous.filter(c => !incomingKeys.has(`${c.instagramAccountId}:${c.contactId}`));
+          return [...incoming, ...tail];
+        }
+        return incoming;
+      });
+      setNextCursor(prevCur => {
+        if (cursor) return response?.nextCursor || null;
+        if (quiet && prevCur) return prevCur;
+        return response?.nextCursor || null;
+      });
+      backoffMsRef.current = 3000;
+      setSyncStatus('online');
+      setLastSyncAt(new Date().toISOString());
       return true;
     } catch (err) {
-      if ([401, 403, 409].includes(err.response?.status)) {
-        historyCache.current.clear(); selectedRef.current = null; ++historyRequest.current;
-        setConversations([]); setSelected(null); setMessages([]); setMessagesCursor(null);
+      if (ctxVersion !== contextVersionRef.current) return false;
+      const status = err?.response?.status ?? err?.status;
+      // Only clear caches/drafts on real auth/access denial (401/403), NEVER on 409 conflict or 503 transient failure
+      if (status === 401 || status === 403) {
+        clearAuthScopedState();
       }
+      const offlineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+      setSyncStatus(offlineNow ? 'offline' : 'reconnecting');
+      backoffMsRef.current = Math.min(30000, backoffMsRef.current * 2);
       setError(err.message || 'Не удалось загрузить переписки Instagram.');
       return false;
     } finally {
-      if (!quiet) setLoading(false);
+      if (!quiet && ctxVersion === contextVersionRef.current) setLoading(false);
     }
-  }, [accountId]);
+  }, [accountId, clearAuthScopedState]);
 
   useEffect(() => {
-    if (!allowed) return;
+    contextVersionRef.current += 1;
+    historyCache.current.clear();
+    pendingHistory.current.clear();
+    historyVersions.current.clear();
+    selectedRef.current = null;
+    ++historyRequest.current;
+    setSelected(null);
+    setMessages([]);
+    setMessagesCursor(null);
+    setShowingCached(false);
+    if (!allowed) {
+      drafts?.clear?.();
+      setConversations([]);
+      return;
+    }
     void refresh();
-    return () => { ++historyRequest.current; selectedRef.current = null; };
-  }, [allowed, refresh]);
+    return () => {
+      contextVersionRef.current += 1;
+      ++historyRequest.current;
+      selectedRef.current = null;
+    };
+  }, [allowed, refresh, user?.id, user?.role, drafts]);
   const openConversation = useCallback(async (conversation, after = null, force = false, quiet = false) => {
     const requestId = ++historyRequest.current;
+    const ctxVersion = contextVersionRef.current;
     const key = conversation.instagramAccountId + ':' + conversation.contactId;
     const cached = historyCache.current.get(key);
     if (!quiet) {
@@ -97,34 +189,64 @@ function InstagramAccountInbox({ accountId, drafts }) {
         pending.then(clearPending, clearPending);
       }
       const response = await pending;
+      if (ctxVersion !== contextVersionRef.current) return;
       if (historyVersions.current.get(pendingKey) !== pending) return;
-      const loaded = after ? [...new Map([...(response?.data || []), ...(cached?.messages || [])].map(m => [m.message_id, m])).values()] : (response?.data || []);
+      // Preserve older loaded messages on both explicit `after` paging and background latest refresh!
+      const mergedMap = new Map();
+      for (const m of (cached?.messages || [])) mergedMap.set(m.message_id, m);
+      for (const m of (response?.data || [])) mergedMap.set(m.message_id, m);
+      const loaded = [...mergedMap.values()].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+      const resolvedNextCursor = after ? (response?.nextCursor || null) : (cached?.nextCursor ?? response?.nextCursor ?? null);
       historyCache.current.delete(key);
-      historyCache.current.set(key, { messages: loaded, nextCursor: response?.nextCursor || null,
+      historyCache.current.set(key, { messages: loaded, nextCursor: resolvedNextCursor,
         loadedAt: after ? (cached?.loadedAt || 0) : Date.now() });
       while (historyCache.current.size > 20) historyCache.current.delete(historyCache.current.keys().next().value);
-      if (requestId !== historyRequest.current) return;
-      setMessages(loaded);
-      setMessagesCursor(response?.nextCursor || null);
-      setShowingCached(false);
+      if (!quiet && requestId !== historyRequest.current) return;
+      if (selectedRef.current && (selectedRef.current.instagramAccountId + ':' + selectedRef.current.contactId) === key) {
+        setMessages(loaded);
+        setMessagesCursor(resolvedNextCursor);
+        setShowingCached(false);
+      }
+      backoffMsRef.current = 3000;
+      setSyncStatus('online');
+      setLastSyncAt(new Date().toISOString());
       if (!quiet) setError('');
     } catch (err) {
-      if (requestId === historyRequest.current) {
-        if ([401, 403, 404, 409].includes(err.response?.status)) {
-          historyCache.current.delete(key); setMessages([]); setMessagesCursor(null); setShowingCached(false);
-        }
-        setError((cached ? 'Не удалось обновить историю. ' : '') + (err.message || 'Не удалось загрузить историю переписки.'));
+      if (ctxVersion !== contextVersionRef.current) return;
+      const status = err?.response?.status ?? err?.status;
+      const shouldClear = status === 401 || status === 403 || status === 404;
+      if (requestId === historyRequest.current || quiet) {
+        setError((cached && !shouldClear ? 'Не удалось обновить историю. ' : '') + (err.message || 'Не удалось загрузить историю переписки.'));
+      }
+      if (shouldClear) {
+        clearAuthScopedState(key);
       }
     } finally {
-      if (requestId === historyRequest.current) setHistoryLoading(false);
+      if (requestId === historyRequest.current && ctxVersion === contextVersionRef.current) setHistoryLoading(false);
     }
-  }, []);
+  }, [clearAuthScopedState]);
 
   useEffect(() => {
     if (!allowed) return;
     let alive = true;
+    let timerId = null;
+
+    const scheduleNext = () => {
+      if (!alive) return;
+      if (timerId) clearTimeout(timerId);
+      timerId = setTimeout(tick, backoffMsRef.current);
+    };
+
     const tick = async () => {
-      if (!alive || document.hidden || refreshBusy.current || pendingHistory.current.size) return;
+      if (!alive || document.hidden || refreshBusy.current || pendingHistory.current.size) {
+        scheduleNext();
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setSyncStatus('offline');
+        scheduleNext();
+        return;
+      }
       refreshBusy.current = true;
       const current = selectedRef.current;
       try {
@@ -132,32 +254,69 @@ function InstagramAccountInbox({ accountId, drafts }) {
         if (alive && ok && current && selectedRef.current === current && !pendingHistory.current.size) {
           await openConversation(current, null, true, true);
         }
-      } finally { refreshBusy.current = false; }
+      } finally {
+        refreshBusy.current = false;
+        scheduleNext();
+      }
     };
-    const timer = setInterval(tick, 3000);
+
+    const handleOnline = () => {
+      backoffMsRef.current = 3000;
+      setSyncStatus('reconnecting');
+      void tick();
+    };
+    const handleOffline = () => {
+      setSyncStatus('offline');
+    };
+
+    scheduleNext();
     document.addEventListener('visibilitychange', tick);
     window.addEventListener('focus', tick);
-    return () => { alive = false; clearInterval(timer); document.removeEventListener('visibilitychange', tick); window.removeEventListener('focus', tick); };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      alive = false;
+      if (timerId) clearTimeout(timerId);
+      document.removeEventListener('visibilitychange', tick);
+      window.removeEventListener('focus', tick);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
   }, [allowed, refresh, openConversation]);
 
-  const sent = (result) => {
-    if (!selected) return;
+  const sent = (result, opContext = null) => {
+    const targetAccount = opContext?.accountId || selectedRef.current?.instagramAccountId;
+    const targetContact = opContext?.contactId || selectedRef.current?.contactId;
+    if (!targetAccount || !targetContact) return;
+    const key = targetAccount + ':' + targetContact;
+    const isCurrentlySelected =
+      selectedRef.current &&
+      String(selectedRef.current.instagramAccountId) === String(targetAccount) &&
+      String(selectedRef.current.contactId) === String(targetContact);
     const message = result?.message;
-    const key = selected.instagramAccountId + ':' + selected.contactId;
     if (message) {
       const cached = historyCache.current.get(key);
       const updated = [...new Map([...(cached?.messages || []), message].map(m => [m.message_id, m])).values()];
       historyCache.current.set(key, { ...cached, messages: updated, loadedAt: Date.now() });
-      setMessages(updated);
-      setConversations(items => items.map(c => c.contactId === selected.contactId ? { ...c, lastMessage: message.text_content, updatedAt: message.created_at } : c));
-      if (result.saved === false) setError('Сообщение отправлено. Обновление сохранённой истории будет повторено автоматически.');
-    } else void openConversation(selected, null, true, true);
+      if (isCurrentlySelected) {
+        setMessages(updated);
+        if (result.saved === false) setError('Сообщение отправлено. Обновление сохранённой истории будет повторено автоматически.');
+      }
+      setConversations(items => items.map(c => (String(c.contactId) === String(targetContact) && String(c.instagramAccountId) === String(targetAccount)) ? { ...c, lastMessage: message.text_content, updatedAt: message.created_at } : c));
+    } else if (isCurrentlySelected) {
+      void openConversation(selectedRef.current, null, true, true);
+    }
   };
 
   if (!allowed) return <div className="p-6 text-slate-700">Доступ к перепискам Instagram ограничен.</div>;
   return <section className="p-6 space-y-5">
     <div className="flex flex-wrap justify-between gap-3 items-center">
-      <div><h1 className="text-2xl font-bold text-slate-900">Instagram Direct</h1><p className="text-sm text-slate-500">Автообновление включено · Новые сообщения проверяются каждые 3 секунды.</p></div>
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">Instagram Direct</h1>
+        <p className="text-sm text-slate-500" data-testid="ig-sync-status">
+          {syncStatus === 'offline' ? 'Нет сети · Ожидание подключения' : syncStatus === 'reconnecting' ? 'Повторное подключение…' : lastSyncAt ? `Онлайн · Обновлено ${new Date(lastSyncAt).toLocaleTimeString('ru-RU')}` : 'Автообновление включено · Проверка каждые 3 секунды.'}
+        </p>
+      </div>
       <button type="button" onClick={() => { void refresh(); if (selected) void openConversation(selected, null, true); }} disabled={loading || historyLoading} className="rounded-lg bg-blue-600 px-4 py-2 text-white disabled:opacity-50">{loading ? 'Загрузка…' : 'Обновить'}</button>
     </div>
     {error && <p role="alert" className="text-red-700">{error}</p>}
@@ -194,7 +353,8 @@ function InstagramAccountInbox({ accountId, drafts }) {
 
 export function InstagramInboxPage() {
   const {user}=useAuth();
-  const allowed=['ADMIN','DIRECTOR'].includes(user?.role);
+  const allowed=['ADMIN','DIRECTOR','SALES_MANAGER'].includes(user?.role);
+  const canManageAccounts=['ADMIN','DIRECTOR'].includes(user?.role);
   const [connection,setConnection]=useState(null);
   const [accountId,setAccountId]=useState('');
   const [loaded,setLoaded]=useState(false);
@@ -205,16 +365,27 @@ export function InstagramInboxPage() {
   const drafts=useRef(new Map());
   const load=useCallback(async()=>{
     try {
-      const result=await api.get('/integrations/instagram/connection');
+      const endpoint=canManageAccounts?'/integrations/instagram/connection':'/integrations/instagram/inbox/accounts';
+      const result=await api.get(endpoint);
       const data=result?.data || {};
       setConnection(data);
       if(Array.isArray(data.accounts))setAccountId(previous=>data.accounts.some(a=>a.accountId===previous)?previous:(data.accounts.find(a=>a.connected)||data.accounts[0])?.accountId || '');
       setError('');
     }catch(err){setError(err.message || 'Не удалось получить список аккаунтов Instagram.');}
     finally{setLoaded(true);}
-  },[]);
-  useEffect(()=>{if(!allowed)return;void load();window.addEventListener('focus',load);return()=>window.removeEventListener('focus',load);},[allowed,load]);
+  },[canManageAccounts]);
+  useEffect(()=>{
+    drafts.current.clear();
+    setConnection(null);
+    setAccountId('');
+    setLoaded(false);
+    if(!allowed)return;
+    void load();
+    window.addEventListener('focus',load);
+    return()=>window.removeEventListener('focus',load);
+  },[allowed,load,user?.id,user?.role]);
   const connect=async()=>{
+    if(!canManageAccounts)return;
     setConnecting(true);setError('');
     try{
       const result=await api.post('/integrations/instagram/connect');
@@ -224,6 +395,7 @@ export function InstagramInboxPage() {
     }catch{setConnecting(false);setError('Не удалось начать подключение Instagram. Проверьте настройки Meta.');}
   };
   const disconnect=async()=>{
+    if(!canManageAccounts)return;
     const target=confirmDisconnect;if(!target||disconnecting)return;
     setDisconnecting(true);setError('');
     try{
@@ -236,6 +408,7 @@ export function InstagramInboxPage() {
   if(!allowed)return <div className="p-6 text-slate-700">Доступ к перепискам Instagram ограничен.</div>;
   const accounts=Array.isArray(connection?.accounts)?connection.accounts:null;
   const selected=accounts?.find(a=>a.accountId===accountId);
+  const managerHasNoAccounts=!canManageAccounts && loaded && Array.isArray(accounts) && accounts.length===0;
   return <div className="space-y-3">
     <div className="mx-6 mt-6 rounded-xl border border-slate-200 bg-white p-4 space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -244,22 +417,28 @@ export function InstagramInboxPage() {
             <select id="instagram-account" value={accountId} onChange={event=>{setAccountId(event.target.value);setConfirmDisconnect(null);}} className="rounded-lg border border-slate-300 p-2">
               {accounts.map(a=><option key={a.accountId} value={a.accountId}>{a.username?'@'+a.username:a.accountId}{a.needsReconnect?' — требуется переподключение':''}</option>)}
             </select></> : <div className="font-medium">Аккаунты Instagram</div>}
-          <p className="text-sm text-slate-500">{selected ? selected.connected?'Instagram подключён':'Необходимо переподключение' : connection?.connected?'Instagram подключён':'Подключите профессиональный аккаунт через Meta'}</p>
+          {canManageAccounts ? (
+            <p className="text-sm text-slate-500">{selected ? selected.connected?'Instagram подключён':'Необходимо переподключение' : connection?.connected?'Instagram подключён':'Подключите профессиональный аккаунт через Meta'}</p>
+          ) : (
+            <p className="text-sm text-slate-500">{managerHasNoAccounts ? 'Нет доступных диалогов Instagram для вашего профиля.' : 'Доступны только закреплённые за вами диалоги.'}</p>
+          )}
         </div>
-        <div className="flex flex-wrap gap-2">
+        {canManageAccounts && <div className="flex flex-wrap gap-2">
           <button type="button" onClick={connect} disabled={connecting} className="rounded-lg border border-blue-600 px-4 py-2 text-blue-700 disabled:opacity-50">{connecting?'Подключение…':'Добавить аккаунт Instagram'}</button>
           {selected && <><button type="button" onClick={connect} disabled={connecting} className="px-3 py-2 text-blue-700">Переподключить</button>
             <button type="button" onClick={()=>setConfirmDisconnect(accountId)} disabled={disconnecting} className="px-3 py-2 text-red-700">Отключить аккаунт</button></>}
-        </div>
+        </div>}
       </div>
-      {confirmDisconnect && <div className="rounded-lg bg-slate-50 p-3 text-sm">
+      {canManageAccounts && confirmDisconnect && <div className="rounded-lg bg-slate-50 p-3 text-sm">
         <p>Отключить выбранный аккаунт от CRM? Сохранённые переписки и лиды останутся в базе.</p>
         <button type="button" onClick={disconnect} disabled={disconnecting} className="mr-4 py-2 text-red-700">Подтвердить отключение</button>
         <button type="button" onClick={()=>setConfirmDisconnect(null)} disabled={disconnecting}>Отмена</button>
       </div>}
       {error && <p role="alert" className="text-red-700">{error}</p>}
     </div>
-    {!loaded ? <p role="status" className="p-6">Загрузка аккаунтов…</p> : (accounts===null || selected) && !error &&
+    {!loaded ? <p role="status" className="p-6">Загрузка аккаунтов…</p> : managerHasNoAccounts ? (
+      <section className="p-6"><div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">Нет доступных диалогов Instagram.</div></section>
+    ) : (accounts===null || selected) && !error &&
       <InstagramAccountInbox key={accountId || 'legacy'} accountId={accountId || undefined} drafts={drafts.current}/>}
   </div>;
 }
