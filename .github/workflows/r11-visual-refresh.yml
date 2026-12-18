@@ -6,7 +6,7 @@ on:
       - 'src/api/supabaseClient.js'
       - '.github/workflows/r11-visual-refresh.yml'
   push:
-    branches: [fix/r11-authorized-3d-refresh]
+    branches: [fix/r11-authorized-3d-refresh, codex/r16-security-remediation]
 jobs:
   verify:
     runs-on: ubuntu-latest
