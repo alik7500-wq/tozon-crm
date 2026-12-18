@@ -6,6 +6,7 @@ import { dictionariesApi } from '../../api/dictionaries.api';
 import { useModalDismiss } from '../../hooks/useModalDismiss';
 import { PaymentReceiptPrintModal } from '../finance/PaymentReceiptPrintModal';
 import { formatContractNumber } from '../../utils/formatters';
+import { formatFinanceNumber } from '../../utils/financeDisplay';
 import { useAuth } from '../auth/AuthContext';
 import {
   X,
@@ -231,14 +232,14 @@ export const PaymentRecordModal = ({
             <div className="flex justify-between items-center pb-2 border-b border-slate-200">
               <span className="text-slate-500 font-medium">Внесено в кассу:</span>
               <span className="font-black text-emerald-600 text-sm">
-                +{paymentReport.amount_tjs?.toLocaleString('ru-RU', { minimumFractionDigits: 2 })} TJS
+                +{formatFinanceNumber(paymentReport.amount_tjs ?? 0)} TJS
               </span>
             </div>
 
             <div className="flex justify-between items-center">
               <span className="text-slate-500 font-medium">Эквивалент в сделке (USD):</span>
               <span className="font-bold text-slate-900">
-                ${paymentReport.amount_usd?.toLocaleString('ru-RU', { minimumFractionDigits: 2 })} USD
+                {formatFinanceNumber(paymentReport.amount_usd ?? 0)} USD
               </span>
             </div>
 
@@ -251,9 +252,9 @@ export const PaymentRecordModal = ({
               </div>
             )}
 
-            <div className="flex justify-between items-center">
-              <span className="text-slate-500 font-medium">Касса зачисления:</span>
-              <span className="font-bold text-slate-800 truncate max-w-[200px]" title={paymentReport.cash_desk_name}>
+            <div className="flex justify-between items-start gap-3">
+              <span className="text-slate-500 font-medium shrink-0">Касса зачисления:</span>
+              <span className="font-bold text-slate-800 text-right break-words min-w-0">
                 {paymentReport.cash_desk_name}
               </span>
             </div>
@@ -280,7 +281,7 @@ export const PaymentRecordModal = ({
             </div>
           </div>
 
-          {/* SMS CONFIRMATION SECTION (Post-Commit) */}
+          {/* SMS CONFIRMATION SECTION (sent manually after the payment is saved) */}
           <div className="rounded-2xl border border-blue-200 bg-blue-50/50 p-3.5 text-left space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-blue-900 flex items-center gap-1.5">
@@ -288,7 +289,7 @@ export const PaymentRecordModal = ({
                 SMS-подтверждение клиенту
               </span>
               <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-blue-100 text-blue-800">
-                Пост-комит (Ручное подтверждение)
+                Отправка вручную
               </span>
             </div>
 
